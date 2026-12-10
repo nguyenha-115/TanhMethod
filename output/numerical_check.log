@@ -1,0 +1,3 @@
+KdV     : max |u_num - u_exact| tại T=4.0: 6.38e-09
+Burgers : max |u_num - u_exact| tại T=4.0: 4.25e-04
+Đã lưu numerical_check.png
