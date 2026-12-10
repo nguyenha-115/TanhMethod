@@ -1,16 +1,3 @@
-"""
-Cài đặt phương pháp tanh (và tanh-coth) bằng SymPy
-để tìm nghiệm sóng chạy (soliton, kink) của PDE phi tuyến dạng đa thức.
-
-Các bước (theo Malfliet & Hereman 1996; Baldwin et al. 2004):
-  1. Đổi biến sóng chạy  u(x,t) = U(xi),  xi = mu*(x - c*t)
-  2. Đổi biến Y = tanh(xi):  d/dxi = (1 - Y^2) d/dY
-  3. Cân bằng (balance) để tìm bậc M của đa thức
-  4. Ansatz  U = sum_{i=0}^M a_i Y^i   (tanh-coth: thêm sum_{i=1}^M b_i Y^{-i})
-  5. Thay vào, cho hệ số các lũy thừa của Y bằng 0  -> hệ đại số phi tuyến
-  6. Giải hệ (sympy.solve), loại nghiệm tầm thường
-  7. Kiểm chứng: thay nghiệm ngược vào PDE và rút gọn về 0
-"""
 import itertools
 import sympy as sp
 
@@ -19,15 +6,12 @@ Y = sp.Symbol('Y')
 mu, c = sp.symbols('mu c')
 
 
-# 1. Balance
+# Balance
 def _deriv_order(d):
-    """Cấp đạo hàm tổng của một Derivative u_{x..t..}."""
     return sum(n for _, n in d.variable_count)
 
 
 def term_degrees(pde, u):
-    """Bậc cao nhất theo Y của từng số hạng, dưới dạng (a, b) nghĩa là a*M + b.
-    Với Y = tanh: mỗi lần lấy đạo hàm làm bậc tăng thêm 1."""
     degs = []
     for term in sp.Add.make_args(sp.expand(pde)):
         a, b = 0, 0
@@ -44,8 +28,6 @@ def term_degrees(pde, u):
 
 
 def balance(pde, u):
-    """Tìm M nguyên dương sao cho ít nhất hai số hạng khác dạng (a,b)
-    cùng đạt bậc cao nhất. Trả về danh sách các ứng viên M (có thể là phân số)."""
     degs = term_degrees(pde, u)
     lin = sorted({(a, b) for a, b, _ in degs})
     cands = set()
@@ -61,16 +43,14 @@ def balance(pde, u):
     return sorted(cands)
 
 
-# 2. PDE -> đa thức Y
+# PDE -> đa thức Y
 def _D(expr, n):
-    """Áp dụng n lần toán tử d/dxi = (1 - Y^2) d/dY."""
     for _ in range(n):
         expr = sp.expand((1 - Y**2) * sp.diff(expr, Y))
     return expr
 
 
 def reduce_to_Y(pde, u, U):
-    """Thay u(x,t) = U(Y), Y = tanh(mu(x - c t)) vào PDE."""
     reps = {}
     for d in pde.atoms(sp.Derivative):
         if d.expr != u:
@@ -84,17 +64,9 @@ def reduce_to_Y(pde, u, U):
     return sp.expand(expr)
 
 
-# 3. Solver
+# Solver
 def tanh_method(pde, u, M=None, coth=False, params=(), real_only=True,
                 verbose=True):
-    """
-    pde    : biểu thức SymPy (= 0) theo u = Function('u')(x, t)
-    M      : bậc ansatz; None -> tự động tính bằng balance
-    coth   : True -> dùng ansatz tanh-coth (Wazwaz)
-    params : các tham số của PDE mà ta cho phép ràng buộc (vd. nu, alpha)
-    real_only : bỏ các nghiệm có hệ số phức
-    Trả về danh sách nghiệm u(x,t) dạng biểu thức đóng.
-    """
     if M is None:
         cands = balance(pde, u)
         if verbose:
@@ -141,16 +113,112 @@ def tanh_method(pde, u, M=None, coth=False, params=(), real_only=True,
     return results
 
 
+# sech
+S = sp.Symbol('S')
+
+
+def _Dsech(pq):
+    """Áp dụng d/dxi lên p(S) + T q(S) (dùng T' = S^2, S' = -S T)."""
+    p, q = pq
+    new_p = sp.expand(S**2 * q - S * (1 - S**2) * sp.diff(q, S))
+    new_q = sp.expand(-S * sp.diff(p, S))
+    return new_p, new_q
+
+
+def balance_sech(pde, u):
+    """Cân bằng cho ansatz sech: đạo hàm cấp n làm bậc theo S tăng 2*ceil(n/2)
+    (cấp lẻ chỉ thêm thừa số T, không tăng bậc S)."""
+    degs = []
+    for term in sp.Add.make_args(sp.expand(pde)):
+        a, b = 0, 0
+        for f in sp.Mul.make_args(term):
+            base, p = f.as_base_exp()
+            if base == u:
+                a += p
+            elif isinstance(base, sp.Derivative) and base.expr == u:
+                a += p
+                b += p * 2 * ((_deriv_order(base) + 1) // 2)
+        if a > 0:
+            degs.append((a, b))
+    cands = set()
+    for (a1, b1), (a2, b2) in itertools.combinations(sorted(set(degs)), 2):
+        if a1 == a2:
+            continue
+        M = sp.Rational(b2 - b1, a1 - a2)
+        if M > 0 and a1 * M + b1 == max(a * M + b for a, b in degs):
+            cands.add(M)
+    return sorted(cands)
+
+
+def reduce_to_S(pde, u, U):
+    reps = {}
+    for d in pde.atoms(sp.Derivative):
+        if d.expr != u:
+            continue
+        nx = sum(n for v, n in d.variable_count if v == x)
+        nt = sum(n for v, n in d.variable_count if v == t)
+        pq = (U, sp.Integer(0))
+        for _ in range(nx + nt):
+            pq = _Dsech(pq)
+        reps[d] = (mu**(nx + nt) * (-c)**nt, pq)
+    T = sp.Symbol('T')
+    sub = {d: k * (pq[0] + T * pq[1]) for d, (k, pq) in reps.items()}
+    expr = pde.subs(sorted(sub.items(), key=lambda kv: -_deriv_order(kv[0])))
+    expr = sp.expand(expr.subs(u, U))
+    # rút gọn T^2 = 1 - S^2
+    poly = sp.Poly(expr, T)
+    p = q = sp.Integer(0)
+    for (k,), co in poly.terms():
+        base = (1 - S**2)**(k // 2)
+        if k % 2:
+            q += co * base
+        else:
+            p += co * base
+    return sp.expand(p), sp.expand(q)
+
+
+def sech_method(pde, u, M=None, params=(), real_only=True, verbose=True):
+    if M is None:
+        cands = balance_sech(pde, u)
+        if verbose:
+            print('  Balance (sech) -> M =', cands)
+        ints = [m for m in cands if m.is_integer]
+        if not ints:
+            raise ValueError(f'M không nguyên {cands}: cần đổi biến trước.')
+        M = int(ints[0])
+
+    a = sp.symbols(f'a0:{M + 1}')
+    U = sum(a[i] * S**i for i in range(M + 1))
+    p, q = reduce_to_S(pde, u, U)
+    eqs = [e for e in sp.Poly(p, S).coeffs() + sp.Poly(q, S).coeffs() if e != 0]
+    unknowns = list(a) + [mu, c] + list(params)
+    if verbose:
+        print(f'  Ansatz sech bậc M={M}, {len(eqs)} phương trình, {len(unknowns)} ẩn')
+    sols = sp.solve(eqs, unknowns, dict=True)
+
+    xi = mu * (x - c * t)
+    results = []
+    for s in sols:
+        if s.get(mu, mu) == 0:
+            continue
+        if real_only and any(v.has(sp.I) for v in s.values()):
+            continue
+        Us = U.subs(s)
+        if sp.simplify(Us - Us.subs(S, 0)) == 0:
+            continue                                   # nghiệm hằng (gồm u = 0)
+        sol = sp.simplify(Us.subs(S, sp.sech(xi.subs(s))))
+        if any(same_solution(sol, old) for _, old in results):
+            continue
+        results.append((s, sol))
+    return results
+
+
 def same_solution(f, g):
-    """True nếu f và g là cùng một hàm (sau khi viết lại theo exp)."""
     return sp.simplify((f - g).rewrite(sp.exp)) == 0
 
 
-# 4. Kiểm chứng
+# Kiểm chứng
 def verify(pde, u, sol, cond=None):
-    """Thay nghiệm vào PDE. Trả về True nếu rút gọn được về 0.
-    cond: điều kiện trả về cùng nghiệm; cần khi dùng params (tham số của PDE
-    bị ràng buộc, ví dụ nu = -a1/(2 mu))."""
     if cond:
         pde = pde.subs({k: v for k, v in cond.items() if k in pde.free_symbols})
     r = pde.subs(u, sol).doit()

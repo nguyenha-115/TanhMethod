@@ -1,8 +1,6 @@
 """
 Kiểm chứng số: giải PDE bằng phương pháp số với điều kiện đầu lấy từ nghiệm
 chính xác (tìm bởi phương pháp tanh), rồi so sánh tại thời điểm T.
-  - KdV  u_t + 6 u u_x + u_xxx = 0 : phương pháp phổ Fourier + thừa số tích phân
-  - Burgers u_t + u u_x = nu u_xx  : sai phân hữu hạn + method of lines
 """
 import numpy as np
 import matplotlib

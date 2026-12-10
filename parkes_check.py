@@ -1,4 +1,4 @@
-"""Kiểm chứng nhận xét của Parkes (2010) bằng máy: mọi nghiệm tanh-coth
+"""Kiểm chứng nhận xét của Parkes bằng máy: mọi nghiệm tanh-coth
 hoặc trùng một nghiệm tanh, hoặc là nghiệm tanh sau khi thay tanh -> coth."""
 import sympy as sp
 from tanh_method import x, t, tanh_method, same_solution

@@ -82,8 +82,6 @@ Chương trình in sai số cực đại `max |u_num − u_exact|` và lưu đ�
 Yêu cầu: Python 3, `sympy`, `numpy`, `scipy`, `matplotlib`.
 
 ```bash
-pip install sympy numpy scipy matplotlib
-
 python examples.py         # các PDE kinh điển + kiểm chứng ký hiệu
 python test_more.py        # Kuramoto-Sivashinsky, Fisher tổng quát, tanh-coth
 python parkes_check.py     # phân loại nghiệm tanh-coth theo Parkes
@@ -110,3 +108,22 @@ for cond, sol in tanh_method(pde, u):
 - `sympy.solve` có thể chậm hoặc không giải được hệ lớn (PDE bậc cao, nhiều tham số).
 - Ansatz tanh-coth thường cho nghiệm trùng lặp (xem mục 6), nên cần bước khử trùng.
 - Chỉ tìm nghiệm sóng chạy dạng tanh/coth/sech; không bao phủ các họ nghiệm khác (elliptic, hữu tỉ...).
+
+## 10. Phương pháp sech (đã thêm)
+
+Hàm `sech_method(pde, u, M=None, params=(), real_only=True)` trong `tanh_method.py`, dùng ansatz `U = Σ_{i=0}^{M} a_i S^i`, `S = sech ξ`.
+
+- Đạo hàm: `S' = −S·T`, `T' = S²`, `T² = 1 − S²`. Mọi biểu thức có dạng `p(S) + T·q(S)`; cả `p` và `q` phải triệt tiêu, hệ số từng lũy thừa của `S` cho hệ đại số.
+- Balance riêng (`balance_sech`): đạo hàm cấp `n` làm bậc theo `S` tăng `2·⌈n/2⌉` (cấp lẻ chỉ thêm thừa số `T`).
+- Kết quả (chạy trong `examples.py`):
+  - KdV: `M = 2`, `u = c/6 − 2μ²/3 + 2μ² sech²(μ(x − ct))`, kiểm chứng True.
+  - mKdV hội tụ `u_t + 6u²u_x + u_xxx = 0`: `M = 1`, `u = ±μ sech(μ(x − μ²t))`, kiểm chứng True. Đây là nghiệm thực mà phương pháp tanh không tìm được.
+
+  ## Note
+- Bài báo nên trình bày: Malfliet & Hereman (1996) cho phần lý thuyết. Baldwin, Göktaş, Hereman et al. (2004) cho phần đại số máy tính: bài này viết thuật toán tanh thành chương trình tự động trên Mathematica, rất hợp với môn học. Bảng ở mục 2 liệt kê thêm 6 bài liên quan và vai trò của từng bài.
+- Phần thực hành đã làm và chạy xong: chương trình SymPy khoảng 160 dòng tự làm đủ 7 bước, kể cả tự tính bậc M.
+    - Nó tìm lại đúng nghiệm đã biết của 7 phương trình: KdV, Burgers, Fisher, Allen–Cahn, KdV–Burgers, Kuramoto–Sivashinsky và mKdV phân kỳ. Mỗi phương trình chạy dưới 5 giây, và mọi nghiệm đều được thế ngược vào PDE để kiểm tra.
+    - Với mKdV hội tụ, phương pháp tanh không tìm được nghiệm thực (giới hạn của phương pháp); phương pháp sech (mục 10) khắc phục, cho `u = ±μ sech(μ(x − μ²t))`.
+- Kiểm tra bằng giải số: so nghiệm chính xác với lời giải số tại t = 4, sai số lớn nhất là 6,4·10⁻⁹ với KdV và 4,3·10⁻⁴ với Burgers.
+- Đóng góp đơn giản đã có sẵn: mình cho máy kiểm tra lại nhận xét của Parkes (2010). Trên 3 phương trình thử, biến thể tanh-coth không cho nghiệm nào thật sự mới. Các nghiệm thêm chỉ là nghiệm tanh viết lại dạng coth, có khi kèm đối số gấp đôi.
+- Đóng góp thêm nhóm tự chọn (mục 7B): mình gợi ý B3 + B4 là nhẹ nhất: so sánh solve với cơ sở Gröbner, và chạy thêm vài phương trình mới. Nếu muốn đề tài hay hơn thì làm B1, thêm phương pháp sech để giải được mKdV hội tụ.

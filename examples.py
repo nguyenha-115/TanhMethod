@@ -1,7 +1,7 @@
 """Chạy phương pháp tanh trên các PDE kinh điển và kiểm chứng nghiệm."""
 import time
 import sympy as sp
-from tanh_method import x, t, tanh_method, balance, verify
+from tanh_method import x, t, tanh_method, sech_method, balance, verify
 
 u = sp.Function('u')(x, t)
 nu, alpha, beta = sp.symbols('nu alpha beta', positive=True)
@@ -39,4 +39,17 @@ if __name__ == '__main__':
             ok = verify(pde, u, sol, s)
             print(f'  u = {sol}')
             print(f'     điều kiện: {s}   | kiểm chứng: {ok}')
+        print(f'  thời gian: {time.time() - t0:.2f}s')
+
+    # Phương pháp sech: giải mKdV hội tụ (tanh không tìm được nghiệm thực)
+    print('=' * 70)
+    print('Phương pháp sech')
+    for name in ['KdV:  u_t + 6 u u_x + u_xxx = 0',
+                 'mKdV (focusing):  u_t + 6 u^2 u_x + u_xxx = 0']:
+        pde = examples[name][0]
+        print(name)
+        t0 = time.time()
+        for s, sol in sech_method(pde, u):
+            print(f'  u = {sol}')
+            print(f'     điều kiện: {s}   | kiểm chứng: {verify(pde, u, sol, s)}')
         print(f'  thời gian: {time.time() - t0:.2f}s')
