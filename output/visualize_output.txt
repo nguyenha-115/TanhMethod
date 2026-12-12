@@ -1,6 +1,6 @@
 Đã lưu travelling.gif
-Soliton lớn  mu1=1.2: biên độ lý thuyết 2.880000, đo 2.880000
-Soliton nhỏ  mu2=0.8: biên độ lý thuyết 1.280000, đo 1.280000
+Soliton lớn  c1=1.2: biên độ lý thuyết 2.880000, đo 2.880000
+Soliton nhỏ  c1=0.8: biên độ lý thuyết 1.280000, đo 1.280000
 Độ dịch pha soliton lớn: đo +1.3412, lý thuyết +1.3412
 Độ dịch pha soliton nhỏ: đo -2.0118, lý thuyết -2.0118
 Bảo toàn khối lượng  max|int u(T) - int u(0)| = 1.51e-14

@@ -1,24 +1,24 @@
-   trùng nghiệm tanh                          -tanh(3*t/4 + sqrt(2)*x/4)/2 - 1/2
-   trùng nghiệm tanh                          -tanh(3*t/4 - sqrt(2)*x/4)/2 - 1/2
-   tanh -> coth (có thể kèm đối số x2)        -(tanh(3*t/8 + sqrt(2)*x/8) + 1)**2/(4*tanh(3*t/8 + sqrt(2)*x/8))
-   tanh -> coth (có thể kèm đối số x2)        -(tanh(3*t/8 - sqrt(2)*x/8) + 1)**2/(4*tanh(3*t/8 - sqrt(2)*x/8))
-   trùng nghiệm tanh                          tanh(sqrt(2)*x/2)
-   trùng nghiệm tanh                          -tanh(sqrt(2)*x/2)
-   tanh -> coth (có thể kèm đối số x2)        tanh(sqrt(2)*x/4)/2 + 1/(2*tanh(sqrt(2)*x/4))
-   tanh -> coth (có thể kèm đối số x2)        -tanh(sqrt(2)*x/4)/2 - 1/(2*tanh(sqrt(2)*x/4))
-   trùng nghiệm tanh                          tanh(3*t/4 + sqrt(2)*x/4)/2 + 1/2
-   trùng nghiệm tanh                          tanh(3*t/4 - sqrt(2)*x/4)/2 + 1/2
-   tanh -> coth (có thể kèm đối số x2)        (tanh(3*t/8 + sqrt(2)*x/8) + 1)**2/(4*tanh(3*t/8 + sqrt(2)*x/8))
-   tanh -> coth (có thể kèm đối số x2)        (tanh(3*t/8 - sqrt(2)*x/8) + 1)**2/(4*tanh(3*t/8 - sqrt(2)*x/8))
+   trùng nghiệm tanh                          -tanh(Delta + 3*t/4 - sqrt(2)*x/4)/2 - 1/2
+   trùng nghiệm tanh                          -tanh(Delta + 3*t/4 + sqrt(2)*x/4)/2 - 1/2
+   tanh -> coth (có thể kèm đối số x2)        ((-tanh(Delta + 3*t/8 - sqrt(2)*x/8) - 2)*tanh(Delta + 3*t/8 - sqrt(2)*x/8) - 1)/(4*tanh(Delta + 3*t/8 - sqrt(2)*x/8))
+   tanh -> coth (có thể kèm đối số x2)        ((-tanh(Delta + 3*t/8 + sqrt(2)*x/8) - 2)*tanh(Delta + 3*t/8 + sqrt(2)*x/8) - 1)/(4*tanh(Delta + 3*t/8 + sqrt(2)*x/8))
+   trùng nghiệm tanh                          -tanh(Delta - sqrt(2)*x/2)
+   trùng nghiệm tanh                          -tanh(Delta + sqrt(2)*x/2)
+   tanh -> coth (có thể kèm đối số x2)        (-tanh(Delta - sqrt(2)*x/4)**2 - 1)/(2*tanh(Delta - sqrt(2)*x/4))
+   tanh -> coth (có thể kèm đối số x2)        (-tanh(Delta + sqrt(2)*x/4)**2 - 1)/(2*tanh(Delta + sqrt(2)*x/4))
+   trùng nghiệm tanh                          tanh(-Delta + 3*t/4 + sqrt(2)*x/4)/2 + 1/2
+   trùng nghiệm tanh                          1/2 - tanh(Delta - 3*t/4 + sqrt(2)*x/4)/2
+   tanh -> coth (có thể kèm đối số x2)        -(-(tanh(-Delta + 3*t/8 + sqrt(2)*x/8) + 2)*tanh(-Delta + 3*t/8 + sqrt(2)*x/8) - 1)/(4*tanh(-Delta + 3*t/8 + sqrt(2)*x/8))
+   tanh -> coth (có thể kèm đối số x2)        ((2 - tanh(Delta - 3*t/8 + sqrt(2)*x/8))*tanh(Delta - 3*t/8 + sqrt(2)*x/8) - 1)/(4*tanh(Delta - 3*t/8 + sqrt(2)*x/8))
 Allen-Cahn: tanh 6 nghiệm, tanh-coth 12 nghiệm, mới thật sự: 0
 
-   tanh -> coth (có thể kèm đối số x2)        c + 2*mu/tanh(mu*(c*t - x))
-   trùng nghiệm tanh                          c + 2*mu*tanh(mu*(c*t - x))
-   tanh -> coth (có thể kèm đối số x2)        c + 2*mu*tanh(mu*(c*t - x)) + 2*mu/tanh(mu*(c*t - x))
+   tanh -> coth (có thể kèm đối số x2)        -2*c1/tanh(Delta + c1*x + c2*t) - c2/c1
+   trùng nghiệm tanh                          -2*c1*tanh(Delta + c1*x + c2*t) - c2/c1
+   tanh -> coth (có thể kèm đối số x2)        -2*c1*tanh(Delta + c1*x + c2*t) - 2*c1/tanh(Delta + c1*x + c2*t) - c2/c1
 Burgers nu=1: tanh 1 nghiệm, tanh-coth 3 nghiệm, mới thật sự: 0
 
-   tanh -> coth (có thể kèm đối số x2)        c/6 - 2*mu**2/3 - 2*mu**2/sinh(mu*(c*t - x))**2
-   trùng nghiệm tanh                          c/6 - 2*mu**2*tanh(mu*(c*t - x))**2 + 4*mu**2/3
-   tanh -> coth (có thể kèm đối số x2)        c/6 - 8*mu**2/3 + 2*mu**2/cosh(mu*(c*t - x))**2 - 2*mu**2/sinh(mu*(c*t - x))**2
+   tanh -> coth (có thể kèm đối số x2)        4*c1**2/3 - 2*c1**2/tanh(Delta + c1*x + c2*t)**2 - c2/(6*c1)
+   trùng nghiệm tanh                          (-12*c1**3*tanh(Delta + c1*x + c2*t)**2 + 8*c1**3 - c2)/(6*c1)
+   tanh -> coth (có thể kèm đối số x2)        -2*c1**2*tanh(Delta + c1*x + c2*t)**2 + 4*c1**2/3 - 2*c1**2/tanh(Delta + c1*x + c2*t)**2 - c2/(6*c1)
 KdV: tanh 1 nghiệm, tanh-coth 3 nghiệm, mới thật sự: 0
 

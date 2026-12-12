@@ -1,15 +1,16 @@
 """Kiểm chứng nhận xét của Parkes bằng máy: mọi nghiệm tanh-coth
 hoặc trùng một nghiệm tanh, hoặc là nghiệm tanh sau khi thay tanh -> coth."""
 import sympy as sp
-from tanh_method import x, t, tanh_method, same_solution
+from tanh_method import x, t, c1, c2, Delta, tanh_method, same_solution
 u = sp.Function('u')(x, t)
 
 def check(name, pde):
     base = [s for _, s in tanh_method(pde, u, verbose=False)]
-    mu = sp.Symbol('mu')
     coth_versions = [s.replace(sp.tanh, lambda z: sp.coth(z)) for s in base]
-    # Parkes: đối số gấp đôi -> nếu mu là tham số tự do, thử thêm mu -> 2 mu
-    coth_versions += [s.subs(mu, 2*mu) for s in coth_versions if s.has(mu)]
+    # Parkes: đối số gấp đôi xi -> 2 xi, tức (c1, c2, Delta) -> (2 c1, 2 c2, 2 Delta)
+    double = {c1: 2*c1, c2: 2*c2, Delta: 2*Delta}
+    coth_versions += [s.subs(double, simultaneous=True) for s in coth_versions
+                      if s.has(c1) or s.has(c2)]
     tc = [s for _, s in tanh_method(pde, u, coth=True, verbose=False)]
     new = 0
     for s in tc:

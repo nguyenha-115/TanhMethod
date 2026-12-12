@@ -117,17 +117,12 @@ function block(b) {
   return rich(el('p'), JSON.stringify(b));
 }
 
+// lời giải viết liền một mạch, không chia bước
 function renderSteps(steps) {
-  const ol = $('#steps');
-  ol.innerHTML = '';
-  steps.forEach(s => {
-    const li = $('#step-tpl').content.firstElementChild.cloneNode(true);
-    rich($('.step-title', li), s.title);
-    $('details', li).open = s.open !== false;
-    const body = $('.step-body', li);
-    s.blocks.forEach(b => body.append(block(b)));
-    ol.append(li);
-  });
+  const box = $('#steps');
+  box.innerHTML = '';
+  box.hidden = !steps.length;
+  steps.forEach(s => s.blocks.forEach(b => box.append(block(b))));
 }
 
 //  tab
@@ -136,17 +131,10 @@ let currentTabAfterSolve = 'steps';                  // ?tab=solutions để m�
 function showTab(name) {
   currentTab = name;
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
-  $('#steps').hidden = name !== 'steps';
+  $('#steps').hidden = name !== 'steps' || !$('#steps').childElementCount;
   $('#solutions').hidden = name !== 'solutions';
-  $('#toggle-all').hidden = name !== 'steps';
 }
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
-$('#toggle-all').addEventListener('click', e => {
-  const all = [...document.querySelectorAll('#steps details:not(.long-table)')];
-  const open = all.some(d => !d.open);
-  all.forEach(d => { d.open = open; });
-  e.target.textContent = open ? 'Thu gọn tất cả' : 'Mở tất cả';
-});
 
 //  kết quả theo phương pháp
 const NAMES = { tanh: 'tanh', sech: 'sech', coth: 'tanh–coth' };
@@ -195,7 +183,7 @@ function showRun(m) {
       + 'Thử tăng giới hạn thời gian hoặc nhập M nhỏ hơn.');
   } else if (runs.length > 1 && d.error) {
     note.hidden = false; note.className = 'note warn';
-    rich(note, `**${NAMES[m]}** dừng ở bước ${d.steps.length}: ${d.error}`);
+    rich(note, `**${NAMES[m]}** dừng giữa chừng: ${d.error}`);
   }
   renderSteps(d ? d.steps : []);
   $('#solutions').innerHTML = '';
@@ -206,7 +194,6 @@ function showRun(m) {
       `Phương pháp ${NAMES[m]} không cho nghiệm.`));
   }
   sols.forEach((s, i) => renderSolution(s, i));
-  $('#toggle-all').textContent = 'Thu gọn tất cả';
   showTab(currentTab);
 }
 
@@ -258,7 +245,7 @@ async function solve() {
       // số nghiệm từng phương pháp đã hiện trên thanh chọn phương pháp; chỉ báo khi không có nghiệm
       if (!runs.some(x => runCount(x))) setStatus('warn', 'Không phương pháp nào cho nghiệm; thử nhập M khác.');
     } else if (r.error) {
-      setStatus('error', `Dừng ở bước ${r.steps.length}: ${r.error}`);
+      setStatus('error', `Dừng giữa chừng: ${r.error}`);
     } else if (!r.solutions.length) {
       setStatus('warn', 'Không tìm được nghiệm dạng đa thức theo hàm cơ sở này. Thử phương pháp khác hoặc đổi M.');
     }
@@ -317,14 +304,14 @@ function renderSolution(s, i) {
   s.symbols.forEach(name => {
     const lab = document.createElement('label');
     const inp = document.createElement('input');
-    Object.assign(inp, { type: 'number', step: 'any', value: 1 });
+    Object.assign(inp, { type: 'number', step: 'any', value: name === 'Delta' ? 0 : 1 });
     inp.dataset.name = name;
     lab.append(name + ' = ', inp);
     vals.append(lab);
   });
   const cp = $('.cmp-param', node);
   s.symbols.forEach(name => cp.add(new Option(name, name)));
-  if (s.symbols.includes('mu')) cp.value = 'mu';
+  if (s.symbols.includes('c1')) cp.value = 'c1';
   if (!s.symbols.length) $('[data-view=cmp]', node).disabled = true;
   $('#solutions').append(node);
   new Plot(node, s.text).load();

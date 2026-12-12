@@ -308,44 +308,16 @@ button { cursor: pointer; }
 .note.warn { background: var(--warn-bg); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
 .note.error { background: var(--bad-bg); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 30%, transparent); }
 
-/*  các bước */
-.steps { list-style: none; margin: 0; padding: 0; counter-reset: step; position: relative; }
-.steps::before {
-  content: ""; position: absolute; left: 17px; top: 20px; bottom: 20px; width: 2px;
-  background: linear-gradient(var(--accent), var(--accent-2)); opacity: .25; border-radius: 2px;
-}
-.step { counter-increment: step; position: relative; padding-left: 52px; margin-bottom: 14px; animation: rise .35s ease both; }
-.step:nth-child(2) { animation-delay: .03s; } .step:nth-child(3) { animation-delay: .06s; }
-.step:nth-child(4) { animation-delay: .09s; } .step:nth-child(5) { animation-delay: .12s; }
-.step:nth-child(n+6) { animation-delay: .15s; }
-@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-.step::before {
-  content: counter(step); position: absolute; left: 0; top: 9px; width: 36px; height: 36px;
-  border-radius: 11px; display: grid; place-items: center; font-weight: 700; font-size: 14px;
-  background: var(--surface); color: var(--accent); border: 2px solid var(--accent);
-  box-shadow: 0 0 0 4px var(--bg);
-}
-.step:has(details[open])::before { background: var(--accent); color: var(--accent-ink); }
-.step:last-child::before { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; border-color: transparent; }
-.step > details {
+/*  lời giải (viết liền như bài giải) */
+.proof {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-  box-shadow: var(--shadow); overflow: hidden; transition: box-shadow .2s;
+  box-shadow: var(--shadow); padding: 6px 26px 14px; line-height: 1.65; font-size: 15.5px;
+  animation: rise .35s ease both;
 }
-.step > details:hover { box-shadow: var(--shadow-lg); }
-.step summary {
-  cursor: pointer; padding: 14px 18px; font-weight: 600; font-size: 15px; list-style: none;
-  display: flex; align-items: center; gap: 8px; user-select: none;
-}
-.step summary::-webkit-details-marker { display: none; }
-.step summary::after {
-  content: ""; margin-left: auto; flex: none; width: 7px; height: 7px;
-  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
-  transform: rotate(45deg); transition: transform .2s;
-}
-.step details:not([open]) > summary::after { transform: rotate(-45deg); }
-.step-body { padding: 4px 18px 16px; border-top: 1px solid var(--line); }
-.step-body p { margin: 12px 0; }
-.step-body .math { overflow-x: auto; overflow-y: hidden; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+.proof p { margin: 10px 0; }
+.proof .math { overflow-x: auto; overflow-y: hidden; }
+.proof .math .katex-display { margin: 8px 0; }
 .eqs {
   margin: 10px 0; padding: 6px 14px; background: var(--surface-2); border: 1px solid var(--line);
   border-radius: 10px; max-height: 420px; overflow: auto; scrollbar-width: thin;

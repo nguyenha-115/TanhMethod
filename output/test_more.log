@@ -1,23 +1,23 @@
 --- Kuramoto-Sivashinsky u_t + u u_x + u_xx + u_xxxx = 0
   Balance -> M = [3]
   Ansatz bậc M=3, 8 phương trình, 6 ẩn
-  c - 165*sqrt(209)*tanh(sqrt(209)*(c*t - x)/38)**3/361 + 135*sqrt(209)*tanh(sqrt(209)*(c*t - x)/38)/361 True
-  time 1.4846808910369873
+  sqrt(209)*(-722*c2 + 1815*tanh(Delta + c2*t + sqrt(209)*x/38)**3 - 1485*tanh(Delta + c2*t + sqrt(209)*x/38))/3971 True
+  time 1.354938268661499
 --- generalized Fisher u_t - u_xx - u(1-u^4)
   M candidates [1/2]
 --- tanh-coth Allen-Cahn
   Balance -> M = [1]
   Ansatz bậc M=1, 7 phương trình, 5 ẩn
-  -tanh(3*t/4 + sqrt(2)*x/4)/2 - 1/2 | True
-  -tanh(3*t/4 - sqrt(2)*x/4)/2 - 1/2 | True
-  -(tanh(3*t/8 + sqrt(2)*x/8) + 1)**2/(4*tanh(3*t/8 + sqrt(2)*x/8)) | True
-  -(tanh(3*t/8 - sqrt(2)*x/8) + 1)**2/(4*tanh(3*t/8 - sqrt(2)*x/8)) | True
-  tanh(sqrt(2)*x/2) | True
-  -tanh(sqrt(2)*x/2) | True
-  tanh(sqrt(2)*x/4)/2 + 1/(2*tanh(sqrt(2)*x/4)) | True
-  -tanh(sqrt(2)*x/4)/2 - 1/(2*tanh(sqrt(2)*x/4)) | True
-  tanh(3*t/4 + sqrt(2)*x/4)/2 + 1/2 | True
-  tanh(3*t/4 - sqrt(2)*x/4)/2 + 1/2 | True
-  (tanh(3*t/8 + sqrt(2)*x/8) + 1)**2/(4*tanh(3*t/8 + sqrt(2)*x/8)) | True
-  (tanh(3*t/8 - sqrt(2)*x/8) + 1)**2/(4*tanh(3*t/8 - sqrt(2)*x/8)) | True
-  time 42.16392278671265
+  -tanh(Delta + 3*t/4 - sqrt(2)*x/4)/2 - 1/2 | True
+  -tanh(Delta + 3*t/4 + sqrt(2)*x/4)/2 - 1/2 | True
+  ((-tanh(Delta + 3*t/8 - sqrt(2)*x/8) - 2)*tanh(Delta + 3*t/8 - sqrt(2)*x/8) - 1)/(4*tanh(Delta + 3*t/8 - sqrt(2)*x/8)) | True
+  ((-tanh(Delta + 3*t/8 + sqrt(2)*x/8) - 2)*tanh(Delta + 3*t/8 + sqrt(2)*x/8) - 1)/(4*tanh(Delta + 3*t/8 + sqrt(2)*x/8)) | True
+  -tanh(Delta - sqrt(2)*x/2) | True
+  -tanh(Delta + sqrt(2)*x/2) | True
+  (-tanh(Delta - sqrt(2)*x/4)**2 - 1)/(2*tanh(Delta - sqrt(2)*x/4)) | True
+  (-tanh(Delta + sqrt(2)*x/4)**2 - 1)/(2*tanh(Delta + sqrt(2)*x/4)) | True
+  tanh(-Delta + 3*t/4 + sqrt(2)*x/4)/2 + 1/2 | True
+  1/2 - tanh(Delta - 3*t/4 + sqrt(2)*x/4)/2 | True
+  -(-(tanh(-Delta + 3*t/8 + sqrt(2)*x/8) + 2)*tanh(-Delta + 3*t/8 + sqrt(2)*x/8) - 1)/(4*tanh(-Delta + 3*t/8 + sqrt(2)*x/8)) | True
+  ((2 - tanh(Delta - 3*t/8 + sqrt(2)*x/8))*tanh(Delta - 3*t/8 + sqrt(2)*x/8) - 1)/(4*tanh(Delta - 3*t/8 + sqrt(2)*x/8)) | True
+  time 11.141352415084839
