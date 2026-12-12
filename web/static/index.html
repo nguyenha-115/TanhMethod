@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phương pháp tanh: nghiệm sóng chạy của PDE</title>
+<script>
+  // đặt giao diện sáng/tối trước khi vẽ trang để không bị nháy
+  (() => { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<link rel="stylesheet" href="/static/style.css">
+<script defer src="/static/app.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
+      <defs>
+        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="var(--accent-2)"/>
+        </linearGradient>
+      </defs>
+      <rect width="40" height="40" rx="11" fill="url(#lg)"/>
+      <path d="M7 29 C15 29 16 28 20 20 S25 11 33 11" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <h1>Tìm nghiệm sóng chạy của PDE phi tuyến bằng tính toán ký hiệu</h1>
+      <p class="sub">Phương pháp tanh · sech · tanh–coth</p>
+    </div>
+  </div>
+  <button type="button" id="theme" class="icon-btn" title="Đổi giao diện sáng / tối" aria-label="Đổi giao diện sáng / tối">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 0 18zm0 2v14a7 7 0 0 1 0-14z"/></svg>
+  </button>
+</header>
+
+<main>
+  <aside class="panel" id="input-panel">
+    <section class="group">
+      <h2 class="group-title"><span class="dot">1</span>Phương trình</h2>
+
+      <label class="field"><span class="label">PDE có sẵn</span>
+        <span class="select-wrap"><select id="preset"><option value="">Tự nhập</option></select></span>
+      </label>
+
+      <label class="field"><span class="label">Vế trái <small>(mặc định “= 0”)</small></span>
+        <textarea id="pde" rows="3" spellcheck="false" placeholder="u_t + 6*u*u_x + u_xxx"></textarea>
+      </label>
+
+      <div class="preview-card">
+        <div id="preview" class="preview muted">Bản xem trước phương trình</div>
+        <div id="preview-info" class="chips"></div>
+      </div>
+
+      <details class="help">
+        <summary>Cú pháp nhập</summary>
+        <ul>
+          <li>Ẩn hàm <code>u</code>; đạo hàm viết <code>u_x</code>, <code>u_xx</code>, <code>u_xxxx</code>, <code>u_t</code>, <code>u_xt</code>, …</li>
+          <li>Lũy thừa: <code>u^3</code> hoặc <code>u**3</code>; nhân: <code>6*u*u_x</code> (được viết <code>6u</code>).</li>
+          <li>Tên khác (vd. <code>nu</code>, <code>alpha</code>, <code>k</code>) là tham số dương. Không dùng <code>mu</code>, <code>c</code>, <code>a0</code>, <code>b1</code>, … (ký hiệu nội bộ).</li>
+          <li>Có thể viết dạng <code>u_t + u_xxx = -6*u*u_x</code>.</li>
+          <li>PDE phải là đa thức theo <code>u</code> và các đạo hàm của nó.</li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="group">
+      <h2 class="group-title"><span class="dot">2</span>Phương pháp</h2>
+      <div class="methods" role="radiogroup" aria-label="Phương pháp">
+        <label class="mcard wide" title="Chạy song song tanh, sech, tanh–coth; xem lời giải từng phương pháp ở thanh tab">
+          <input type="radio" name="method" value="auto" checked>
+          <span class="mname">Tự động</span><span class="mdesc">Chạy song song cả 3, so sánh nghiệm</span>
+        </label>
+        <label class="mcard"><input type="radio" name="method" value="tanh">
+          <span class="mname">tanh</span><span class="mdesc">Đa thức theo tanh ξ</span></label>
+        <label class="mcard"><input type="radio" name="method" value="coth">
+          <span class="mname">tanh–coth</span><span class="mdesc">Thêm lũy thừa âm</span></label>
+        <label class="mcard"><input type="radio" name="method" value="sech">
+          <span class="mname">sech</span><span class="mdesc">Đa thức theo sech ξ</span></label>
+      </div>
+    </section>
+
+    <details class="group advanced">
+      <summary class="group-title"><span class="dot">3</span>Tùy chọn nâng cao</summary>
+      <div class="adv-body">
+        <div class="row">
+          <label class="field"><span class="label">Bậc M</span>
+            <input id="M" type="number" min="1" max="8" placeholder="tự động">
+          </label>
+          <label class="field" title="Ở chế độ tự động: giới hạn cho mỗi phương pháp"><span class="label">Giới hạn (giây)</span>
+            <input id="timeout" type="number" min="5" max="600" value="120">
+          </label>
+        </div>
+        <label class="field"><span class="label">Giải cả cho tham số</span>
+          <input id="solvefor" placeholder="vd: nu, alpha" spellcheck="false">
+        </label>
+        <label class="switch"><input type="checkbox" id="verify" checked><span>Kiểm chứng nghiệm (thế ngược vào PDE)</span></label>
+      </div>
+    </details>
+
+    <button id="solve" type="button" class="primary">
+      <span class="spinner" aria-hidden="true"></span>
+      <span class="btn-label">Giải</span>
+      <span class="kbd-hint"></span>
+    </button>
+  </aside>
+
+  <section id="results">
+    <div id="empty" class="empty">
+      <svg class="hero" viewBox="0 0 320 140" aria-hidden="true">
+        <g stroke="var(--line)" stroke-width="1">
+          <line x1="10" y1="120" x2="310" y2="120"/><line x1="160" y1="10" x2="160" y2="130"/>
+        </g>
+        <path d="M10 112 C110 112 130 108 160 70 S210 28 310 28" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/>
+        <path d="M10 119 C100 119 128 117 143 84 Q160 22 177 84 C192 117 220 119 310 119" fill="none" stroke="var(--accent-2)" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 7" />
+      </svg>
+      <h2>Bắt đầu</h2>
+      <p>Chọn một PDE có sẵn hoặc nhập phương trình. Thử nhanh:</p>
+      <div id="quick" class="quick"></div>
+    </div>
+
+    <div id="status" class="status" hidden></div>
+
+    <div id="result-head" class="result-head" hidden>
+      <div class="rh-label">Phương trình</div>
+      <div id="rh-tex" class="rh-tex"></div>
+      <div id="rh-meta" class="rh-meta"></div>
+    </div>
+
+    <nav id="tabs" class="tabs" hidden>
+      <div class="tabbar">
+        <button type="button" class="tab active" data-tab="steps">Lời giải từng bước</button>
+        <button type="button" class="tab" data-tab="solutions">Nghiệm &amp; đồ thị <span id="sol-count" class="count"></span></button>
+      </div>
+      <span class="spacer"></span>
+      <div id="run-select" class="seg" role="group" aria-label="Phương pháp" hidden></div>
+      <button type="button" id="toggle-all" class="ghost">Thu gọn tất cả</button>
+    </nav>
+    <div id="run-note" hidden></div>
+    <ol id="steps" class="steps"></ol>
+    <div id="solutions" hidden></div>
+  </section>
+</main>
+
+<template id="step-tpl">
+  <li class="step">
+    <details open>
+      <summary><span class="step-title"></span></summary>
+      <div class="step-body"></div>
+    </details>
+  </li>
+</template>
+
+<template id="sol-tpl">
+  <article class="sol">
+    <div class="sol-head">
+      <span class="sol-num"></span>
+      <span class="badge"></span>
+      <button type="button" class="copy ghost">Sao chép</button>
+    </div>
+    <div class="sol-tex"></div>
+    <details class="cond"><summary>Điều kiện trên hệ số</summary><div class="cond-list"></div></details>
+    <div class="plot">
+      <div class="plot-top">
+        <div class="seg view-seg" role="group" aria-label="Kiểu đồ thị">
+          <button type="button" class="seg-btn active" data-view="anim" title="Sóng lan truyền theo thời gian (nét đứt: t = 0)">Gif</button>
+          <button type="button" class="seg-btn" data-view="snap" title="Chồng hình dạng sóng tại 5 thời điểm">Nhiều thời điểm</button>
+          <button type="button" class="seg-btn" data-view="cmp" title="Cùng nghiệm với nhiều giá trị của một tham số">So sánh tham số</button>
+        </div>
+        <div class="zoom-btns">
+          <button type="button" class="zin ghost" title="Phóng to">+</button>
+          <button type="button" class="zout ghost" title="Thu nhỏ">−</button>
+          <button type="button" class="zreset ghost" title="Đặt lại khung nhìn">⟲</button>
+        </div>
+      </div>
+      <div class="plot-controls">
+        <span class="vals"></span>
+        <label>L <input type="number" class="L" value="15" step="1"></label>
+        <label>T <input type="number" class="T" value="4" step="1"></label>
+        <button type="button" class="redraw ghost">Vẽ lại</button>
+      </div>
+      <div class="cmp-controls" hidden>
+        <label>Thay đổi <select class="cmp-param"></select></label>
+        <label>các giá trị <input class="cmp-vals" value="1, 0.7, 0.5" spellcheck="false"></label>
+      </div>
+      <div class="canvas-wrap">
+        <canvas></canvas>
+        <div class="zoom-hint">Cuộn chuột: zoom (Shift: chỉ trục x, Alt: chỉ trục u) · Kéo: di chuyển · Nhấp đúp: đặt lại</div>
+      </div>
+      <div class="time-row">
+        <button type="button" class="play round" aria-label="Phát / dừng">▶</button>
+        <input type="range" class="tslider" min="0" max="40" value="0">
+        <span class="tlabel"></span>
+      </div>
+    </div>
+  </article>
+</template>
+</body>
+</html>
