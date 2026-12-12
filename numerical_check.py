@@ -1,6 +1,7 @@
 """
 Kiểm chứng số: giải PDE bằng phương pháp số với điều kiện đầu lấy từ nghiệm
 chính xác (tìm bởi phương pháp tanh), rồi so sánh tại thời điểm T.
+Ký hiệu theo báo cáo: xi = c1*x + c2*t + Delta.
 """
 import numpy as np
 import matplotlib
@@ -10,15 +11,18 @@ from scipy.integrate import solve_ivp
 
 
 # KdV
-def kdv_exact(x, t, mu=1.0, x0=-10.0):
-    c = 4 * mu**2                      # từ tanh method: c = 4 mu^2, a0 = 2 mu^2
-    return 2 * mu**2 / np.cosh(mu * (x - x0 - c * t))**2
+def kdv_exact(x, t, c1=1.0, x0=-10.0):
+    # từ phương pháp tanh/sech: u = (12 c1^3 sech^2 xi - 4 c1^3 - c2) / (6 c1);
+    # u -> 0 ở vô cực khi c2 = -4 c1^3, khi đó u = 2 c1^2 sech^2 xi.
+    # Delta = -c1 x0: đỉnh sóng tại x0 lúc t = 0.
+    c2, Delta = -4 * c1**3, -c1 * x0
+    return 2 * c1**2 / np.cosh(c1 * x + c2 * t + Delta)**2
 
 
-def kdv_numeric(T=4.0, L=60.0, N=256, mu=1.0):
+def kdv_numeric(T=4.0, L=60.0, N=256, c1=1.0):
     x = np.linspace(-L / 2, L / 2, N, endpoint=False)
     k = 2 * np.pi * np.fft.fftfreq(N, d=L / N)
-    u0 = kdv_exact(x, 0.0, mu)
+    u0 = kdv_exact(x, 0.0, c1)
 
     def rhs(t, v):                     # v = exp(-i k^3 t) * u_hat
         E = np.exp(1j * k**3 * t)
@@ -28,19 +32,19 @@ def kdv_numeric(T=4.0, L=60.0, N=256, mu=1.0):
     sol = solve_ivp(rhs, (0, T), np.fft.fft(u0).astype(complex),
                     method='RK45', rtol=1e-10, atol=1e-12)
     uT = np.real(np.fft.ifft(np.exp(1j * k**3 * T) * sol.y[:, -1]))
-    return x, u0, uT, kdv_exact(x, T, mu)
+    return x, u0, uT, kdv_exact(x, T, c1)
 
 
 # Burgers
-def burgers_exact(x, t, c=0.5, mu=1.0, nu=0.5):
-    # từ tanh method: u = c - 2 mu nu tanh(mu (x - c t))
-    return c - 2 * mu * nu * np.tanh(mu * (x - c * t))
+def burgers_exact(x, t, c1=1.0, c2=-0.5, nu=0.5, Delta=0.0):
+    # từ phương pháp tanh: u = -c2/c1 - 2 c1 nu tanh(c1 x + c2 t + Delta)
+    return -c2 / c1 - 2 * c1 * nu * np.tanh(c1 * x + c2 * t + Delta)
 
 
-def burgers_numeric(T=4.0, L=40.0, N=801, nu=0.5, c=0.5, mu=1.0):
+def burgers_numeric(T=4.0, L=40.0, N=801, nu=0.5, c1=1.0, c2=-0.5):
     x = np.linspace(-L / 2, L / 2, N)
     dx = x[1] - x[0]
-    u0 = burgers_exact(x, 0.0, c, mu, nu)
+    u0 = burgers_exact(x, 0.0, c1, c2, nu)
 
     def rhs(t, u):
         du = np.zeros_like(u)
@@ -48,14 +52,14 @@ def burgers_numeric(T=4.0, L=40.0, N=801, nu=0.5, c=0.5, mu=1.0):
         uxx = (u[2:] - 2 * u[1:-1] + u[:-2]) / dx**2
         du[1:-1] = -u[1:-1] * ux + nu * uxx
         # biên Dirichlet: giữ theo nghiệm chính xác
-        du[0] = (burgers_exact(x[0], t + 1e-6, c, mu, nu)
-                 - burgers_exact(x[0], t, c, mu, nu)) / 1e-6
-        du[-1] = (burgers_exact(x[-1], t + 1e-6, c, mu, nu)
-                  - burgers_exact(x[-1], t, c, mu, nu)) / 1e-6
+        du[0] = (burgers_exact(x[0], t + 1e-6, c1, c2, nu)
+                 - burgers_exact(x[0], t, c1, c2, nu)) / 1e-6
+        du[-1] = (burgers_exact(x[-1], t + 1e-6, c1, c2, nu)
+                  - burgers_exact(x[-1], t, c1, c2, nu)) / 1e-6
         return du
 
     sol = solve_ivp(rhs, (0, T), u0, method='BDF', rtol=1e-8, atol=1e-10)
-    return x, u0, sol.y[:, -1], burgers_exact(x, T, c, mu, nu)
+    return x, u0, sol.y[:, -1], burgers_exact(x, T, c1, c2, nu)
 
 
 if __name__ == '__main__':

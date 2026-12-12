@@ -47,7 +47,7 @@
         <span class="select-wrap"><select id="preset"><option value="">Tự nhập</option></select></span>
       </label>
 
-      <label class="field"><span class="label">Vế trái <small>(mặc định “= 0”)</small></span>
+      <label class="field"><span class="label">Vế trái <small>(mặc định = 0)</small></span>
         <textarea id="pde" rows="3" spellcheck="false" placeholder="u_t + 6*u*u_x + u_xxx"></textarea>
       </label>
 
@@ -61,7 +61,7 @@
         <ul>
           <li>Ẩn hàm <code>u</code>; đạo hàm viết <code>u_x</code>, <code>u_xx</code>, <code>u_xxxx</code>, <code>u_t</code>, <code>u_xt</code>, …</li>
           <li>Lũy thừa: <code>u^3</code> hoặc <code>u**3</code>; nhân: <code>6*u*u_x</code> (được viết <code>6u</code>).</li>
-          <li>Tên khác (vd. <code>nu</code>, <code>alpha</code>, <code>k</code>) là tham số dương. Không dùng <code>mu</code>, <code>c</code>, <code>a0</code>, <code>b1</code>, … (ký hiệu nội bộ).</li>
+          <li>Tên khác (vd. <code>nu</code>, <code>alpha</code>, <code>k</code>) là tham số dương. Không dùng <code>c1</code>, <code>c2</code>, <code>Delta</code>, <code>a0</code>, <code>b1</code>, … (ký hiệu nội bộ).</li>
           <li>Có thể viết dạng <code>u_t + u_xxx = -6*u*u_x</code>.</li>
           <li>PDE phải là đa thức theo <code>u</code> và các đạo hàm của nó.</li>
         </ul>
@@ -133,27 +133,17 @@
 
     <nav id="tabs" class="tabs" hidden>
       <div class="tabbar">
-        <button type="button" class="tab active" data-tab="steps">Lời giải từng bước</button>
+        <button type="button" class="tab active" data-tab="steps">Lời giải</button>
         <button type="button" class="tab" data-tab="solutions">Nghiệm &amp; đồ thị <span id="sol-count" class="count"></span></button>
       </div>
       <span class="spacer"></span>
       <div id="run-select" class="seg" role="group" aria-label="Phương pháp" hidden></div>
-      <button type="button" id="toggle-all" class="ghost">Thu gọn tất cả</button>
     </nav>
     <div id="run-note" hidden></div>
-    <ol id="steps" class="steps"></ol>
+    <article id="steps" class="proof"></article>
     <div id="solutions" hidden></div>
   </section>
 </main>
-
-<template id="step-tpl">
-  <li class="step">
-    <details open>
-      <summary><span class="step-title"></span></summary>
-      <div class="step-body"></div>
-    </details>
-  </li>
-</template>
 
 <template id="sol-tpl">
   <article class="sol">

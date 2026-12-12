@@ -1,9 +1,13 @@
 import itertools
+import random
 import sympy as sp
 
 x, t = sp.symbols('x t', real=True)
-Y = sp.Symbol('Y')
-mu, c = sp.symbols('mu c')
+T = sp.Symbol('T')  # T = tanh ξ (ký hiệu theo báo cáo)
+# Biến sóng theo báo cáo: xi = c1*x + c2*t + Delta, khi đó d/dx = c1 d/dxi, d/dt = c2 d/dxi
+c1, c2 = sp.symbols('c1 c2')
+Delta = sp.Symbol('Delta')
+xi = c1 * x + c2 * t + Delta
 
 
 # Balance
@@ -43,25 +47,57 @@ def balance(pde, u):
     return sorted(cands)
 
 
-# PDE -> đa thức Y
+# PDE -> đa thức theo T, dùng d/dξ = (1 - T^2) d/dT
 def _D(expr, n):
     for _ in range(n):
-        expr = sp.expand((1 - Y**2) * sp.diff(expr, Y))
+        expr = sp.expand((1 - T**2) * sp.diff(expr, T))
     return expr
 
 
-def reduce_to_Y(pde, u, U):
+def reduce_to_T(pde, u, U):
     reps = {}
     for d in pde.atoms(sp.Derivative):
         if d.expr != u:
             continue
         nx = sum(n for v, n in d.variable_count if v == x)
         nt = sum(n for v, n in d.variable_count if v == t)
-        reps[d] = mu**(nx + nt) * (-c)**nt * _D(U, nx + nt)
+        reps[d] = c1**nx * c2**nt * _D(U, nx + nt)
     # thay đạo hàm cấp cao trước để không bị thay nhầm u bên trong
     expr = pde.subs(sorted(reps.items(), key=lambda kv: -_deriv_order(kv[0])))
     expr = expr.subs(u, U)
     return sp.expand(expr)
+
+
+# Giải hệ đại số
+def solve_system(eqs, unknowns):
+    """Giải hệ theo các ẩn (trong đó có c1, c2) và trả về các bộ nghiệm dạng dict.
+
+    sp.solve không ổn định khi c1, c2 là hai ẩn riêng (Allen-Cahn bị treo), nên khi giải
+    ta đặt tạm c2 = -c1*v (luôn có c1 != 0 vì nghiệm c1 = 0 bị loại), rồi đổi ngược
+    v = -c2/c1 để kết quả viết theo c1, c2 như trong báo cáo.
+    """
+    # Dùng Symbol thường (không dùng Dummy: thứ tự biến khác làm sp.solve chậm hẳn),
+    # đặt tên tránh trùng tham số của PDE.
+    names = {str(sym) for e in eqs for sym in e.free_symbols}
+    name = 'v'
+    while name in names:
+        name += '_'
+    v = sp.Symbol(name)
+    eqs_v = [sp.expand(e.subs(c2, -c1 * v)) for e in eqs]
+    unknowns_v = [v if u == c2 else u for u in unknowns]
+    out = []
+    for s in sp.solve(eqs_v, unknowns_v, dict=True):
+        c1_val = s.get(c1, c1)
+        if c1_val == 0:
+            out.append({k: val for k, val in s.items() if k != v})
+            continue
+        v_val = s.pop(v, None)
+        back = {v: -c2 / c1}
+        new = {k: sp.simplify(val.subs(back).subs(c1, c1_val)) for k, val in s.items()}
+        if v_val is not None:
+            new[c2] = sp.simplify(-c1_val * v_val.subs(back))
+        out.append(new)
+    return out
 
 
 # Solver
@@ -78,33 +114,33 @@ def tanh_method(pde, u, M=None, coth=False, params=(), real_only=True,
 
     a = sp.symbols(f'a0:{M + 1}')
     b = sp.symbols(f'b1:{M + 1}') if coth else ()
-    U = sum(a[i] * Y**i for i in range(M + 1))
+    U = sum(a[i] * T**i for i in range(M + 1))
     if coth:
-        U += sum(b[i - 1] * Y**(-i) for i in range(1, M + 1))
+        U += sum(b[i - 1] * T**(-i) for i in range(1, M + 1))
 
-    expr = reduce_to_Y(pde, u, U)
+    expr = reduce_to_T(pde, u, U)
     if coth:  # nhân để thành đa thức
-        expr = sp.expand(expr * Y**(4 * M + 4))
-    poly = sp.Poly(sp.numer(sp.together(expr)), Y)
+        expr = sp.expand(expr * T**(4 * M + 4))
+    poly = sp.Poly(sp.numer(sp.together(expr)), T)
     eqs = [e for e in poly.coeffs() if e != 0]
-    unknowns = list(a) + list(b) + [mu, c] + list(params)
+    unknowns = list(a) + list(b) + [c1, c2] + list(params)
     if verbose:
         print(f'  Ansatz bậc M={M}, {len(eqs)} phương trình, {len(unknowns)} ẩn')
 
-    sols = sp.solve(eqs, unknowns, dict=True)
+    sols = solve_system(eqs, unknowns)
 
-    xi = mu * (x - c * t)
     results = []
     for s in sols:
-        if s.get(mu, mu) == 0:
+        if s.get(c1, c1) == 0:                         # c1 = 0: không phải sóng theo x
             continue
         if real_only and any(v.has(sp.I) for v in s.values()):
             continue                                   # bỏ nghiệm phức
         Us = U.subs(s)
-        if sp.simplify(Us - Us.subs({Y: 0} if not coth else {Y: 1})) == 0:
+        if sp.simplify(Us - Us.subs({T: 0} if not coth else {T: 1})) == 0:
             continue                                   # nghiệm hằng
-        sol = sp.simplify(Us.subs(Y, sp.tanh(xi.subs(s))))
-        # Khử trùng lặp: (mu, a_lẻ) và (-mu, -a_lẻ) cho cùng một nghiệm; với
+        # rút gọn theo T trước rồi mới thay T = tanh(xi): nhanh hơn nhiều khi có Delta
+        sol = sp.simplify(Us).subs(T, sp.tanh(xi.subs(s)))
+        # Khử trùng lặp: (c1, c2, a_lẻ) và (-c1, -c2, -a_lẻ) cho cùng một nghiệm; với
         # tanh-coth, nhiều nghiệm chỉ là nghiệm tanh/coth với đối số gấp đôi
         # (nhận xét của Parkes 2010). So sánh bằng cách rút gọn hiệu số.
         if any(same_solution(sol, old) for _, old in results):
@@ -114,7 +150,7 @@ def tanh_method(pde, u, M=None, coth=False, params=(), real_only=True,
 
 
 # sech
-S = sp.Symbol('S')
+S = sp.Symbol('S')  # S = sech ξ
 
 
 def _Dsech(pq):
@@ -160,8 +196,8 @@ def reduce_to_S(pde, u, U):
         pq = (U, sp.Integer(0))
         for _ in range(nx + nt):
             pq = _Dsech(pq)
-        reps[d] = (mu**(nx + nt) * (-c)**nt, pq)
-    T = sp.Symbol('T')
+        reps[d] = (c1**nx * c2**nt, pq)
+    # T = tanh ξ (cùng ký hiệu T ở mức module)
     sub = {d: k * (pq[0] + T * pq[1]) for d, (k, pq) in reps.items()}
     expr = pde.subs(sorted(sub.items(), key=lambda kv: -_deriv_order(kv[0])))
     expr = sp.expand(expr.subs(u, U))
@@ -191,22 +227,21 @@ def sech_method(pde, u, M=None, params=(), real_only=True, verbose=True):
     U = sum(a[i] * S**i for i in range(M + 1))
     p, q = reduce_to_S(pde, u, U)
     eqs = [e for e in sp.Poly(p, S).coeffs() + sp.Poly(q, S).coeffs() if e != 0]
-    unknowns = list(a) + [mu, c] + list(params)
+    unknowns = list(a) + [c1, c2] + list(params)
     if verbose:
         print(f'  Ansatz sech bậc M={M}, {len(eqs)} phương trình, {len(unknowns)} ẩn')
-    sols = sp.solve(eqs, unknowns, dict=True)
+    sols = solve_system(eqs, unknowns)
 
-    xi = mu * (x - c * t)
     results = []
     for s in sols:
-        if s.get(mu, mu) == 0:
+        if s.get(c1, c1) == 0:                         # c1 = 0: không phải sóng theo x
             continue
         if real_only and any(v.has(sp.I) for v in s.values()):
             continue
         Us = U.subs(s)
         if sp.simplify(Us - Us.subs(S, 0)) == 0:
             continue                                   # nghiệm hằng (gồm u = 0)
-        sol = sp.simplify(Us.subs(S, sp.sech(xi.subs(s))))
+        sol = sp.simplify(Us).subs(S, sp.sech(xi.subs(s)))
         if any(same_solution(sol, old) for _, old in results):
             continue
         results.append((s, sol))
@@ -214,7 +249,28 @@ def sech_method(pde, u, M=None, params=(), real_only=True, verbose=True):
 
 
 def same_solution(f, g):
-    return sp.simplify((f - g).rewrite(sp.exp)) == 0
+    """f, g là cùng một họ nghiệm (Delta chạy trên R) nếu chúng trùng nhau tại Delta = 0:
+    nếu F(c1 x + c2 t) = G(k(c1 x + c2 t)) thì F(xi + Delta) = G(k xi + k Delta).
+    Nhờ vậy bắt được cả hai loại trùng lặp: đổi dấu xi (bộ (c1, c2, a_lẻ) và
+    (-c1, -c2, -a_lẻ)) và đối số gấp đôi của tanh-coth (nhận xét của Parkes 2010).
+    Khi c1 đã xác định còn c2 là tham số tự do, đổi dấu xi phải kèm c2 -> -c2."""
+    f, g = f.subs(Delta, 0), g.subs(Delta, 0)
+    cands = [g]
+    if c2 in g.free_symbols and c1 not in g.free_symbols:
+        cands.append(g.subs(c2, -c2))
+    return any(_same(f, h) for h in cands)
+
+
+def _same(f, g):
+    d = f - g
+    # Thử số trước: hiệu khác 0 tại một điểm ngẫu nhiên thì chắc chắn khác nhau,
+    # tránh gọi simplify (rất chậm) trên hai nghiệm khác nhau.
+    rng = random.Random(0)
+    for _ in range(3):
+        v = complex(d.subs({sym: rng.uniform(0.3, 0.9) for sym in d.free_symbols}).evalf())
+        if abs(v) > 1e-8:
+            return False
+    return sp.simplify(d.rewrite(sp.exp)) == 0
 
 
 # Kiểm chứng

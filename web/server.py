@@ -40,7 +40,7 @@ PRESETS = [
 FUNCS = {n: getattr(sp, n) for n in
          ['sin', 'cos', 'tan', 'sinh', 'cosh', 'tanh', 'coth', 'sech', 'csch',
           'exp', 'log', 'sqrt', 'pi', 'E', 'I']}
-RESERVED = {'mu', 'c', 'Y', 'S', 'T', 'xi'}            # ký hiệu nội bộ của tanh_method
+RESERVED = {'c1', 'c2', 'Delta', 'T', 'S', 'xi'}   # ký hiệu nội bộ của tanh_method
 ALLOWED = re.compile(r'^[A-Za-z0-9_\s+\-*/^().,=]*$')
 TRANSFORMS = standard_transformations + (implicit_multiplication, convert_xor)
 
@@ -77,7 +77,7 @@ def parse_pde(text):
     params = _names(text) - set(FUNCS) - {'u', 'x', 't', 'Derivative'}
     clash = sorted(n for n in params if n in RESERVED or re.fullmatch(r'[ab]\d+', n))
     if clash:
-        raise ValueError(f'Tên "{clash[0]}" trùng ký hiệu nội bộ (mu, c, a0, a1, b1, ...). '
+        raise ValueError(f'Tên "{clash[0]}" trùng ký hiệu nội bộ (c1, c2, Delta, a0, a1, b1, ...). '
                          'Hãy đổi tên tham số.')
     local = {'u': U, 'x': tm.x, 't': tm.t, 'Derivative': sp.Derivative, **FUNCS}
     local.update({n: sp.Symbol(n, positive=True) for n in params})
@@ -178,7 +178,7 @@ def _counts(d):
 
 
 def _coef_latex(co, var):
-    """Hệ số dạng q(var) * (1 - var^2)^k, vd. -2Y(1 - Y^2) thay cho 2Y(Y-1)(Y+1)."""
+    """Hệ số dạng q(var) * (1 - var^2)^k, vd. -2T(1 - T^2) thay cho 2T(T-1)(T+1)."""
     co, k, base = sp.expand(co), 0, 1 - var**2
     while co != 0:
         q, r = sp.div(co, base, var)
@@ -206,78 +206,68 @@ def _cond_latex(s):
 
 
 class Steps:
+    """Lời giải viết liền mạch như một bài giải bình thường (không đánh số bước)."""
+
     def __init__(self, pde, params, method, M, solve_for, verify, out):
         self.pde, self.params, self.method, self.M = pde, params, method, M
         self.solve_for, self.verify, self.out = solve_for, verify, out
         self.sech, self.coth = method == 'sech', method == 'coth'
         self.order = max((tm._deriv_order(d) for d in pde.atoms(sp.Derivative)), default=0)
 
-    def step(self, title, blocks, open_=True):
-        self.out['steps'].append({'title': title, 'blocks': blocks, 'open': open_})
+    def add(self, key, blocks):
+        self.out['steps'].append({'key': key, 'blocks': blocks})
 
     def run(self):
-        self.s_equation()
         self.s_travelling()
         self.s_sech_change() if self.sech else self.s_tanh_change()
         M = self.s_balance()
         U_ans, unknowns, basis = self.s_ansatz(M)
         eqs = self.s_substitute(U_ans, M)
-        self.s_system(eqs, unknowns)
+        self.s_system(eqs)
         sols = self.s_solve(eqs, unknowns)
-        kept = self.s_filter(sols, U_ans, basis)
-        self.s_result(kept)
+        kept, n_dup = self.s_filter(sols, U_ans, basis)
+        self.s_result(kept, n_dup)
 
-    # 1
-    def s_equation(self):
-        b = [P('Xét phương trình đạo hàm riêng:'), MATH(pde_latex(self.pde))]
-        if self.params:
-            b.append(P('Tham số (coi là hằng số dương): '
-                       + ', '.join(f'${sp.latex(p)}$' for p in self.params) + '.'))
-        if self.solve_for:
-            b.append(P('Các tham số được giải cùng như ẩn: '
-                       + ', '.join(f'${sp.latex(p)}$' for p in self.solve_for) + '.'))
-        name = {'tanh': 'tanh', 'coth': 'tanh–coth', 'sech': 'sech'}[self.method]
-        b.append(P(f'Phương pháp: **{name}**. Cấp đạo hàm cao nhất: {self.order}.'))
-        self.step('Phương trình', b)
-
-    # 2
+    # phương trình + sóng chạy
     def s_travelling(self):
-        reps = {}
-        for d in self.pde.atoms(sp.Derivative):
+        b = [P('Xét phương trình'), MATH(pde_latex(self.pde))]
+        if self.params:
+            names = ', '.join(f'${sp.latex(p)}$' for p in self.params)
+            b.append(P(f'với {names} là {"các hằng số dương" if len(self.params) > 1 else "hằng số dương"}'
+                       + (', trong đó ' + ', '.join(f'${sp.latex(p)}$' for p in self.solve_for)
+                          + ' chưa biết, cần tìm cùng các hệ số' if self.solve_for else '') + '.'))
+        reps, rows = {}, []
+        for d in sorted(self.pde.atoms(sp.Derivative), key=tm._deriv_order):
             nx, nt = _counts(d)
-            reps[d] = tm.mu**(nx + nt) * (-tm.c)**nt * sp.Symbol(_dname(nx + nt))
+            k = tm.c1**nx * tm.c2**nt
+            reps[d] = k * sp.Symbol(_dname(nx + nt))
+            rows.append(f'{disp_latex(d)} = {sp.latex(k)}\\,{_dname(nx + nt)}')
         ode = sp.expand(self.pde.xreplace(reps).xreplace({U: sp.Symbol('U')}))
-        self.step('Đổi biến sóng chạy', [
-            P(r'Tìm nghiệm dạng sóng chạy $u(x,t) = U(\xi)$ với $\xi = \mu(x - c\,t)$, '
-              r'trong đó $\mu$ (số sóng) và $c$ (vận tốc) là các hằng số chưa biết. Khi đó'),
-            MATH(r'\frac{\partial}{\partial x} = \mu\,\frac{d}{d\xi}, \qquad '
-                 r'\frac{\partial}{\partial t} = -c\,\mu\,\frac{d}{d\xi}.'),
-            P(r'PDE trở thành phương trình vi phân thường theo $\xi$ '
-              r"(dấu phẩy là đạo hàm theo $\xi$):"),
-            MATH(sp.latex(ode) + ' = 0'),
-        ])
+        b += [
+            P(r'Tìm nghiệm sóng chạy dạng $u(x,t) = U(\xi)$ với $\xi = c_1 x + c_2 t + \Delta$, '
+              r'trong đó $c_1, c_2$ là các hằng số cần tìm và $\Delta$ là hằng số tùy ý. '
+              r"Khi đó"),
+            MATH(r',\qquad '.join(rows)),
+            P('Thay vào phương trình ta được phương trình vi phân thường'),
+            MATH(sp.latex(ode) + r' = 0. \tag{1}'),
+        ]
+        self.add('ode', b)
 
-    # 3a
     def s_tanh_change(self):
-        Y = tm.Y
-        V = sp.Function('U')(Y)
+        T = tm.T
+        V = sp.Function('U')(T)
         rows, e = [], V
         for n in range(1, self.order + 1):
-            e = sp.expand((1 - Y**2) * sp.diff(e, Y))
-            rows.append(f'{_dname(n)} = ' + self._collect_derivs(e, V, Y))
-        b = [P(r'Đặt $Y = \tanh\xi$. Vì $\dfrac{dY}{d\xi} = 1 - Y^2$ nên '
-               r'$\dfrac{d}{d\xi} = (1 - Y^2)\dfrac{d}{dY}$. Các đạo hàm của $U$:'),
-             EQS(rows),
-             P('Nếu $U$ là đa thức theo $Y$ thì mọi đạo hàm của nó cũng là đa thức theo $Y$, '
-               'nên phương trình vi phân trở thành một đẳng thức giữa các đa thức theo $Y$.')]
-        if self.coth:
-            b.append(P(r'Với tanh–coth, $U$ còn chứa các lũy thừa âm $Y^{-i}$ '
-                       r'(tức $\coth^i\xi$); nhân thêm một lũy thừa của $Y$ để khử mẫu.'))
-        self.step(r'Đổi biến $Y = \tanh\xi$', b)
+            e = sp.expand((1 - T**2) * sp.diff(e, T))
+            rows.append(f'{_dname(n)} = ' + self._collect_derivs(e, V, T))
+        self.add('change', [
+            P(r'Đặt $T = \tanh\xi$. Vì $\dfrac{dT}{d\xi} = 1 - T^2$ nên '
+              r'$\dfrac{d}{d\xi} = (1 - T^2)\dfrac{d}{dT}$, do đó'),
+            EQS(rows),
+        ])
 
-    # 3b
     def s_sech_change(self):
-        S, T = tm.S, sp.Symbol('T')
+        S = tm.S
         V = sp.Function('U')(S)
         rows, pq = [], (V, sp.Integer(0))
         for n in range(1, self.order + 1):
@@ -286,13 +276,10 @@ class Steps:
                         + (r' + T\left(' + self._collect_derivs(pq[1], V, S) + r'\right)'
                            if pq[1] != 0 else ''))
             rows[-1] = rows[-1].replace(r'= 0 + ', '= ')
-        self.step(r'Đổi biến $S = \operatorname{sech}\xi$', [
-            P(r"Đặt $S = \operatorname{sech}\xi$ và $T = \tanh\xi$. Khi đó "
-              r"$S' = -S\,T$, $T' = S^2$ và $T^2 = 1 - S^2$. Các đạo hàm của $U(S)$:"),
+        self.add('change', [
+            P(r"Đặt $S = \operatorname{sech}\xi$ và $T = \tanh\xi$. Ta có "
+              r"$S' = -S\,T$, $T' = S^2$ và $T^2 = 1 - S^2$, do đó"),
             EQS(rows),
-            P(r'Đạo hàm cấp lẻ có thừa số $T$. Sau khi thay $T^2 = 1 - S^2$, phương trình có dạng '
-              r'$p(S) + T\,q(S) = 0$; vì $T$ không phải hàm hữu tỉ của $S$ nên phải có '
-              r'$p(S) \equiv 0$ và $q(S) \equiv 0$.'),
         ])
 
     @staticmethod
@@ -309,7 +296,7 @@ class Steps:
             parts.append(sp.latex(rest).replace(r'U{\left(' + sp.latex(var) + r' \right)}', 'U'))
         return ' + '.join(parts).replace('+ -', '- ')
 
-    # 4
+    # bậc M
     def s_balance(self):
         Ms = sp.Symbol('M')
         degs = []
@@ -325,22 +312,21 @@ class Steps:
                     b += p * (2 * ((n + 1) // 2) if self.sech else n)
             if a > 0:
                 degs.append((a, b, term))
-        var = 'S' if self.sech else 'Y'
-        if self.sech:
-            rule = (r'Giả sử $U$ là đa thức bậc $M$ theo $S$. Đạo hàm cấp $n$ làm bậc theo $S$ '
-                    r'tăng thêm $2\lceil n/2 \rceil$ (cấp lẻ chỉ thêm thừa số $T$).')
-        else:
-            rule = (r'Giả sử $U$ là đa thức bậc $M$ theo $Y$. Mỗi lần lấy đạo hàm, bậc tăng thêm 1, '
-                    r'nên $U^{(n)}$ có bậc $M + n$.')
-        rows = [[f'${disp_latex(term)}$', str(a), str(b), f'${sp.latex(a * Ms + b)}$']
-                for a, b, term in degs]
-        blocks = [P(rule), TABLE(['Số hạng', 'Bậc theo u', 'Đóng góp đạo hàm',
-                                  f'Bậc cao nhất theo {var}'], rows)]
+        var = 'S' if self.sech else 'T'
 
         if self.M is not None:
-            blocks.append(P(f'Dùng $M = {self.M}$ (nhập thủ công).'))
-            self.step('Cân bằng bậc M', blocks)
+            self.add('balance', [P(f'Ta tìm $U$ dưới dạng đa thức bậc $M = {self.M}$ theo ${var}$.')])
             return self.M
+
+        if self.sech:
+            rule = (r'Giả sử $U$ là đa thức bậc $M$ theo $S$. Đạo hàm cấp $n$ làm bậc theo $S$ '
+                    r'tăng thêm $2\lceil n/2 \rceil$ (đạo hàm cấp lẻ chỉ thêm thừa số $T$), nên ')
+        else:
+            rule = (r'Giả sử $U$ là đa thức bậc $M$ theo $T$. Mỗi lần lấy đạo hàm, bậc theo $T$ '
+                    r'tăng thêm 1, nên ')
+        rule += ', '.join(f'số hạng ${disp_latex(term)}$ có bậc ${sp.latex(a * Ms + b)}$'
+                          for a, b, term in degs) + '.'
+        blocks = [P(rule)]
 
         lin = sorted({(a, b) for a, b, _ in degs})
         found = {}
@@ -352,81 +338,72 @@ class Steps:
                 continue
             if a1 * M + b1 == max(a * M + b for a, b in lin):
                 found.setdefault(M, (a1, b1, a2, b2))
-        if found:
-            blocks.append(P('Bậc cao nhất của hai số hạng phải bằng nhau (và lớn nhất) '
-                            'để chúng triệt tiêu được nhau:'))
-            blocks.append(EQS([rf'{sp.latex(a1 * Ms + b1)} = {sp.latex(a2 * Ms + b2)}'
-                               rf' \;\Rightarrow\; M = {sp.latex(M)}'
-                               for M, (a1, b1, a2, b2) in sorted(found.items())]))
-        ints = [m for m in sorted(found) if m.is_integer]
         if not found:
-            blocks.append(P('Không có cặp số hạng nào cân bằng được.'))
-            self.step('Cân bằng bậc M', blocks)
+            blocks.append(P('Không có hai số hạng nào cân bằng được bậc cao nhất.'))
+            self.add('balance', blocks)
             raise ValueError('Không cân bằng được bậc M (PDE tuyến tính, hoặc không có cặp số '
                              'hạng cân bằng). Hãy thử nhập M thủ công.')
+        blocks.append(P('Để các số hạng bậc cao nhất triệt tiêu được nhau, cho hai bậc cao nhất '
+                        'bằng nhau:'))
+        blocks.append(EQS([rf'{sp.latex(a1 * Ms + b1)} = {sp.latex(a2 * Ms + b2)}'
+                           rf' \;\Rightarrow\; M = {sp.latex(M)}'
+                           for M, (a1, b1, a2, b2) in sorted(found.items())]))
+        ints = [m for m in sorted(found) if m.is_integer]
         if not ints:
-            blocks.append(P(f'$M = {sp.latex(sorted(found)[0])}$ không nguyên: cần đổi biến '
-                            r'$u = v^{1/M}$ để đưa về bậc nguyên trước khi áp dụng phương pháp.'))
-            self.step('Cân bằng bậc M', blocks)
+            blocks.append(P(f'$M = {sp.latex(sorted(found)[0])}$ không nguyên nên phải đổi biến '
+                            r'$u = v^{1/M}$ trước khi tìm nghiệm dạng này.'))
+            self.add('balance', blocks)
             raise ValueError(f'M không nguyên {[str(m) for m in sorted(found)]}: '
                              'cần đổi biến u = v^(1/M) trước.')
         M = int(ints[0])
-        blocks.append(P(f'Chọn $M = {M}$.'))
-        self.step('Cân bằng bậc M', blocks)
+        if len(found) > 1:
+            blocks.append(P(f'Lấy $M = {M}$.'))
+        self.add('balance', blocks)
         return M
 
-    # 5
     def s_ansatz(self, M):
+        a = sp.symbols(f'a0:{M + 1}')
         if self.sech:
-            a = sp.symbols(f'a0:{M + 1}')
             U_ans = sum(a[i] * tm.S**i for i in range(M + 1))
-            b, basis, desc = (), tm.S, r'đa thức bậc $M$ theo $S = \operatorname{sech}\xi$'
+            b, basis = (), tm.S
+            intro = 'Vậy ta tìm $U$ dưới dạng'
         else:
-            a = sp.symbols(f'a0:{M + 1}')
             b = sp.symbols(f'b1:{M + 1}') if self.coth else ()
-            U_ans = sum(a[i] * tm.Y**i for i in range(M + 1))
+            U_ans = sum(a[i] * tm.T**i for i in range(M + 1))
             if self.coth:
-                U_ans += sum(b[i - 1] * tm.Y**(-i) for i in range(1, M + 1))
-            basis = tm.Y
-            desc = (r'tổng các lũy thừa $Y^{-M}, \dots, Y^{M}$ ($\tanh$ và $\coth$)' if self.coth
-                    else r'đa thức bậc $M$ theo $Y = \tanh\xi$')
-        unknowns = list(a) + list(b) + [tm.mu, tm.c] + list(self.solve_for)
+                U_ans += sum(b[i - 1] * tm.T**(-i) for i in range(1, M + 1))
+            basis = tm.T
+            intro = ('Vậy ta tìm $U$ dưới dạng (gồm cả các lũy thừa âm của $T$, '
+                     r'tức các lũy thừa của $\coth\xi$)' if self.coth else 'Vậy ta tìm $U$ dưới dạng')
+        unknowns = list(a) + list(b) + [tm.c1, tm.c2] + list(self.solve_for)
         disp = ' + '.join(sp.latex(term) for term in
                           [a[i] * basis**i for i in range(M + 1)]
                           + [b[i - 1] / basis**i for i in range(1, len(b) + 1)])
-        self.step('Dạng nghiệm (ansatz)', [
-            P(f'Tìm $U$ dưới dạng {desc}:'),
-            MATH('U = ' + disp),
-            P(f'Ẩn cần tìm ({len(unknowns)}): ' + ', '.join(f'${sp.latex(v)}$' for v in unknowns)
-              + '.'),
-        ])
+        self.add('ansatz', [P(intro), MATH('U = ' + disp + '.')])
         return U_ans, unknowns, basis
 
-    # 6
     def s_substitute(self, U_ans, M):
         if self.sech:
             p, q = tm.reduce_to_S(self.pde, U, U_ans)
-            self.step('Thế vào phương trình', [
-                P(r'Thế ansatz vào phương trình, rút gọn $T^2 = 1 - S^2$, được $p(S) + T\,q(S) = 0$ với:'),
-                MATH('p(S) = ' + self._poly_latex(sp.Poly(p, tm.S), 'S')),
-                MATH('q(S) = ' + self._poly_latex(sp.Poly(q, tm.S), 'S')),
-            ], open_=False)
-            return ([(_pow('S', k) or '1', e) for (k,), e in sp.Poly(p, tm.S).terms() if e != 0]
-                    + [(('T ' + _pow('S', k)).strip(), e)
-                       for (k,), e in sp.Poly(q, tm.S).terms() if e != 0])
+            self.add('substitute', [
+                P(r'Thay vào (1) và dùng $T^2 = 1 - S^2$, phương trình có dạng '
+                  r'$p(S) + T\,q(S) = 0$ với'),
+                MATH('p(S) = ' + self._poly_latex(sp.Poly(p, tm.S), 'S') + ','),
+                MATH('q(S) = ' + self._poly_latex(sp.Poly(q, tm.S), 'S') + '.'),
+                P(r'Vì $T$ không biểu diễn hữu tỉ được qua $S$ nên phải có $p(S) \equiv 0$ và '
+                  r'$q(S) \equiv 0$.'),
+            ])
+            return ([e for e in sp.Poly(p, tm.S).coeffs() if e != 0]
+                    + [e for e in sp.Poly(q, tm.S).coeffs() if e != 0])
 
-        expr = tm.reduce_to_Y(self.pde, U, U_ans)
-        note = ''
+        expr = tm.reduce_to_T(self.pde, U, U_ans)
         if self.coth:
-            expr = sp.expand(expr * tm.Y**(4 * M + 4))
-            note = f' Nhân hai vế với $Y^{{{4 * M + 4}}}$ để khử các lũy thừa âm.'
-        poly = sp.Poly(sp.numer(sp.together(expr)), tm.Y)
-        self.step('Thế vào phương trình', [
-            P('Thế ansatz và các công thức đạo hàm vào phương trình vi phân.' + note
-              + f' Được một đa thức bậc {poly.degree()} theo $Y$:'),
-            MATH(self._poly_latex(poly, 'Y') + ' = 0'),
-        ], open_=False)
-        return [(_pow('Y', k) or '1', e) for (k,), e in poly.terms() if e != 0]
+            expr = sp.expand(expr * tm.T**(4 * M + 4))
+        poly = sp.Poly(sp.numer(sp.together(expr)), tm.T)
+        intro = 'Thay vào (1)' + (f' rồi nhân hai vế với $T^{{{4 * M + 4}}}$ để khử mẫu'
+                                  if self.coth else '') + ', ta được'
+        self.add('substitute', [P(intro), MATH(self._poly_latex(poly, 'T') + ' = 0.')])
+        return [e for e in poly.coeffs() if e != 0]
 
     @staticmethod
     def _poly_latex(poly, var):
@@ -435,91 +412,84 @@ class Steps:
         return ' + '.join(rf'\left({sp.latex(co)}\right) {_pow(var, k)}'.rstrip()
                           for (k,), co in poly.terms())
 
-    # 7
-    def s_system(self, eqs, unknowns):
-        self.step('Hệ phương trình đại số', [
-            P('Đa thức bằng 0 với mọi $\\xi$ nên mọi hệ số phải bằng 0. '
-              f'Được {len(eqs)} phương trình, {len(unknowns)} ẩn:'),
-            EQS([rf'[{k}]\quad {sp.latex(e)} = 0' for k, e in eqs]),
+    def s_system(self, eqs):
+        var = 'S' if self.sech else 'T'
+        body = r' \\ '.join(f'{sp.latex(e)} = 0' for e in eqs)
+        sysm = r'\begin{cases} ' + body + r' \end{cases}'
+        self.add('system', [
+            P(f'Đồng nhất các hệ số của các lũy thừa của ${var}$ với $0$, ta được hệ'),
+            MATH(sysm) if len(sysm) <= LIMIT else EQS([f'{sp.latex(e)} = 0' for e in eqs]),
         ])
 
-    # 8
     def s_solve(self, eqs, unknowns):
         t0 = time.time()
-        sols = sp.solve([e for _, e in eqs], unknowns, dict=True)
+        sols = tm.solve_system(eqs, unknowns)
         self.out['time_solve'] = round(time.time() - t0, 2)
-        self._raw = sols
         return sols
 
-    # 9
     def s_filter(self, sols, U_ans, basis):
-        xi = tm.mu * (tm.x - tm.c * tm.t)
         f = sp.sech if self.sech else sp.tanh
         zero = {basis: 1} if self.coth else {basis: 0}
-        kept, rows = [], []
-        for i, s in enumerate(sols, 1):
-            reason = None
-            if s.get(tm.mu, tm.mu) == 0:
-                reason = r'loại: $\mu = 0$ (suy biến)'
-            elif any(v.has(sp.I) for v in s.values()):
-                reason = 'loại: nghiệm phức'
-            else:
-                Us = U_ans.subs(s)
-                if sp.simplify(Us - Us.subs(zero)) == 0:
-                    reason = 'loại: nghiệm hằng'
-                else:
-                    sol = sp.simplify(Us.subs(basis, f(xi.subs(s))))
-                    dup = next((j for j, (_, old) in enumerate(kept, 1)
-                                if tm.same_solution(sol, old)), None)
-                    if dup:
-                        reason = f'loại: trùng nghiệm {dup}'
-                    else:
-                        kept.append((s, sol))
-                        reason = f'**giữ → nghiệm {len(kept)}**'
-            rows.append([str(i), f'${_cond_latex(s)}$', reason])
-        self.step('Giải hệ và lọc nghiệm', [
-            P(f'Tìm được {len(sols)} bộ nghiệm ({self.out["time_solve"]} s). '
-              r'Loại bỏ các bộ cho $\mu = 0$, nghiệm phức, nghiệm hằng và các bộ cho cùng một '
-              r'hàm $u$ (ví dụ $(\mu, a_1) \to (-\mu, -a_1)$).'),
-            P(self._tally(rows, len(kept))),
-            TABLE(['#', 'Bộ nghiệm', 'Kết quả'], rows) if rows else P('Hệ vô nghiệm.'),
-        ])
-        return kept
+        kept, n_dup = [], 0
+        for s in sols:
+            if s.get(tm.c1, tm.c1) == 0 or any(v.has(sp.I) for v in s.values()):
+                continue
+            Us = U_ans.subs(s)
+            if sp.simplify(Us - Us.subs(zero)) == 0:
+                continue
+            sol = sp.simplify(Us).subs(basis, f(tm.xi.subs(s)))
+            if any(tm.same_solution(sol, old) for _, old in kept):
+                n_dup += 1
+                continue
+            kept.append((s, sol))
+        return kept, n_dup
 
-    @staticmethod
-    def _tally(rows, n_kept):
-        cnt = {}
-        for r in rows:
-            if r[2].startswith('loại'):
-                key = 'trùng nghiệm khác' if 'trùng' in r[2] else r[2][len('loại: '):]
-                cnt[key] = cnt.get(key, 0) + 1
-        parts = [f'{v} bộ {k}' for k, v in cnt.items()]
-        return (f'Tổng kết: **giữ {n_kept}** bộ' + ('; loại ' + ', '.join(parts) if parts else '')
-                + '.')
-
-    # 10
-    def s_result(self, kept):
-        back = (r'S = \operatorname{sech}\big(\mu(x - c\,t)\big)' if self.sech
-                else r'Y = \tanh\big(\mu(x - c\,t)\big)')
+    def s_result(self, kept, n_dup):
         if not kept:
-            self.step('Nghiệm', [P('Không có nghiệm sóng chạy dạng này. Thử phương pháp khác '
-                                   'hoặc chọn M khác.')])
+            self.add('result', [P(r'Hệ trên không có nghiệm thực với $c_1 \neq 0$ cho $U$ khác hằng, '
+                                  'nên phương trình không có nghiệm sóng chạy dạng này.')])
             return
-        blocks = [P(f'Thay ngược ${back}$ cùng các giá trị tìm được:'),
-                  EQS([rf'u_{{{i}}}(x,t) = {sp.latex(sol)}' for i, (_, sol) in enumerate(kept, 1)])]
-        rows = []
+        b = [P(r'Giải hệ (bỏ các nghiệm có $c_1 = 0$, nghiệm phức và nghiệm cho $U$ là hằng số), '
+               'ta được' + (':' if len(kept) > 1 else ''))]
+        multi = len(kept) > 1
+        free = set()
         for i, (cond, sol) in enumerate(kept, 1):
+            free |= {s for s in sol.free_symbols if s in (tm.c1, tm.c2)}
+            name = f'u_{{{i}}}' if multi else 'u'
+            if multi:
+                b.append(P(f'**Trường hợp {i}:** ${_cond_latex(cond)}$. Khi đó'))
+            else:
+                b.append(MATH(_cond_latex(cond) + '.'))
+                b.append(P('Vậy phương trình có nghiệm'))
+            b.append(MATH(rf'{name}(x,t) = {sp.latex(sol)}.'))
             ok = tm.verify(self.pde, U, sol, cond) if self.verify else None
             self.out['solutions'].append({
                 'latex': sp.latex(sol), 'text': str(sol), 'verified': ok,
                 'cond': [f'{sp.latex(k)} = {sp.latex(v)}' for k, v in cond.items()],
                 'symbols': sorted(str(s) for s in sol.free_symbols if s not in (tm.x, tm.t)),
             })
-            rows.append([f'$u_{{{i}}}$', '✓ thỏa PDE' if ok else '✗ chưa rút gọn được về 0'])
+        if n_dup:
+            how = r'chỉ đổi dấu hoặc nhân đôi $\xi$' if self.coth else r'chỉ đổi dấu $\xi$'
+            b.append(P(f'Các nghiệm còn lại của hệ {how} nên cho lại các hàm $u$ ở trên.'))
+        consts = [r'\Delta'] + [sp.latex(c) for c in (tm.c1, tm.c2) if c in free]
+        tail = ('trong đó ' + ', '.join(f'${c}$' for c in consts)
+                + (' là các hằng số tùy ý' if len(consts) > 1 else ' là hằng số tùy ý')
+                + (r' ($c_1 \neq 0$)' if tm.c1 in free else '') + '.')
+        if multi:
+            b.append(P(f'Vậy phương trình có {len(kept)} nghiệm sóng chạy '
+                       + ', '.join(f'$u_{{{i}}}$' for i in range(1, len(kept) + 1))
+                       + ' ở trên, ' + tail))
+        else:
+            b.append(P(tail[0].upper() + tail[1:]))
         if self.verify:
-            blocks += [P('Kiểm chứng: thế từng nghiệm vào PDE ban đầu và rút gọn vế trái.'),
-                       TABLE(['Nghiệm', 'Vế trái sau rút gọn = 0?'], rows)]
-        self.step('Nghiệm', blocks)
+            bad = [i for i, s in enumerate(self.out['solutions'], 1) if not s['verified']]
+            if not bad:
+                b.append(P('Thử lại: thay ' + ('các nghiệm' if multi else 'nghiệm')
+                           + ' vào phương trình ban đầu, vế trái rút gọn được về $0$.'))
+            else:
+                b.append(P('Thử lại: máy chưa rút gọn được vế trái về $0$ với '
+                           + ', '.join(f'$u_{{{i}}}$' for i in bad) + '.'))
+        self.add('result', b)
 
 
 def _worker(req, q):
@@ -600,16 +570,17 @@ def mark_duplicates(runs):
         if not d or not d['solutions']:
             continue
         lines = []
+        one = len(d['solutions']) == 1
         for i, s in enumerate(d['solutions'], 1):
+            name = '$u$' if one else f'$u_{{{i}}}$'
             if s['same_as']:
                 refs = ', '.join(f'nghiệm {r["index"]} của **{r["name"]}**' for r in s['same_as'])
-                lines.append(f'$u_{{{i}}}$ trùng {refs}.')
+                lines.append(f'{name} trùng {refs}.')
             else:
-                lines.append(f'$u_{{{i}}}$ **chỉ phương pháp này tìm ra**.')
-        step = next((st for st in d['steps'] if st['title'] == 'Nghiệm'), None)
+                lines.append(f'{name} **chỉ phương pháp này tìm ra**.')
+        step = next((st for st in d['steps'] if st['key'] == 'result'), None)
         if step:
-            step['blocks'].append(P('So sánh với các phương pháp khác:'))
-            step['blocks'] += [P('• ' + ln) for ln in lines]
+            step['blocks'].append(P('Nhận xét (so với các phương pháp khác): ' + ' '.join(lines)))
 
 
 def run_auto(req, timeout):
