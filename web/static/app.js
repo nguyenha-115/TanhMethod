@@ -137,7 +137,7 @@ function showTab(name) {
 document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
 
 //  kết quả theo phương pháp
-const NAMES = { tanh: 'tanh', sech: 'sech', coth: 'tanh–coth' };
+const NAMES = { tanh: 'tanh', sech: 'sech' };
 let runs = [];
 
 function runCount(run) {
@@ -220,11 +220,11 @@ async function solve() {
   status.append(Object.assign(document.createElement('span'), { className: 'spinner' }), label);
   if (auto) {
     const run = Object.assign(document.createElement('span'), { className: 'running' });
-    ['tanh', 'sech', 'tanh–coth'].forEach(n => run.append(Object.assign(document.createElement('span'), { textContent: n })));
+    ['tanh', 'sech'].forEach(n => run.append(Object.assign(document.createElement('span'), { textContent: n })));
     status.append(run);
   }
   const tick = () => {
-    label.textContent = `${auto ? 'Đang chạy song song 3 phương pháp' : 'Đang giải'}… `
+    label.textContent = `${auto ? 'Đang chạy song song 2 phương pháp' : 'Đang giải'}… `
       + `${((performance.now() - t0) / 1000).toFixed(0)} s`;
   };
   tick();

@@ -70,14 +70,12 @@
     <section class="group">
       <h2 class="group-title"><span class="dot">2</span>Phương pháp</h2>
       <div class="methods" role="radiogroup" aria-label="Phương pháp">
-        <label class="mcard wide" title="Chạy song song tanh, sech, tanh–coth; xem lời giải từng phương pháp ở thanh tab">
+        <label class="mcard wide" title="Chạy song song tanh và sech; xem lời giải từng phương pháp ở thanh tab">
           <input type="radio" name="method" value="auto" checked>
-          <span class="mname">Tự động</span><span class="mdesc">Chạy song song cả 3, so sánh nghiệm</span>
+          <span class="mname">Tự động</span><span class="mdesc">Chạy song song cả 2, so sánh nghiệm</span>
         </label>
         <label class="mcard"><input type="radio" name="method" value="tanh">
           <span class="mname">tanh</span><span class="mdesc">Đa thức theo tanh ξ</span></label>
-        <label class="mcard"><input type="radio" name="method" value="coth">
-          <span class="mname">tanh–coth</span><span class="mdesc">Thêm lũy thừa âm</span></label>
         <label class="mcard"><input type="radio" name="method" value="sech">
           <span class="mname">sech</span><span class="mdesc">Đa thức theo sech ξ</span></label>
       </div>
@@ -99,8 +97,8 @@
         </label>
         <label class="field"><span class="label">Giải hệ đa thức bằng</span>
           <span class="select-wrap"><select id="solver">
-            <option value="groebner" selected>Cơ sở Gröbner</option>
-            <option value="solve">sympy.solve</option>
+            <option value="groebner" selected>Cơ sở Grobner</option>
+            <option value="solve">solve</option>
           </select></span>
         </label>
         <label class="switch"><input type="checkbox" id="verify" checked><span>Kiểm chứng nghiệm (thế ngược vào PDE)</span></label>

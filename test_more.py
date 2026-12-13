@@ -1,21 +1,26 @@
-import time, sympy as sp
+"""Thử nghiệm bổ sung: Kuramoto-Sivashinsky, Fisher tổng quát (balance), tanh-coth cho Allen-Cahn."""
+import time
+import sympy as sp
 from tanh_method import x, t, tanh_method, balance, verify
+
 u = sp.Function('u')(x, t)
 
-print("--- Kuramoto-Sivashinsky u_t + u u_x + u_xx + u_xxxx = 0")
-ks = u.diff(t) + u*u.diff(x) + u.diff(x,2) + u.diff(x,4)
-t0=time.time()
-for s, sol in tanh_method(ks, u):
-    print(' ', sol, verify(ks,u,sol))
-print('  time', time.time()-t0)
 
-print("--- generalized Fisher u_t - u_xx - u(1-u^4)")
-gf = u.diff(t) - u.diff(x,2) - u*(1-u**4)
-print('  M candidates', balance(gf, u))
+def run(title, pde, **kw):
+    print('---', title)
+    t0 = time.time()
+    for s, sol in tanh_method(pde, u, **kw):
+        print(' ', sol, '|', verify(pde, u, sol, s))
+    print(f'  thời gian: {time.time() - t0:.2f}s')
 
-print("--- tanh-coth Allen-Cahn")
-ac = u.diff(t) - u.diff(x, 2) - u + u**3
-t0=time.time()
-for s, sol in tanh_method(ac, u, coth=True):
-    print(' ', sol, '|', verify(ac,u,sol))
-print('  time', time.time()-t0)
+
+if __name__ == '__main__':
+    run('Kuramoto-Sivashinsky u_t + u u_x + u_xx + u_xxxx = 0',
+        u.diff(t) + u*u.diff(x) + u.diff(x, 2) + u.diff(x, 4))
+
+    print('--- Fisher tổng quát u_t - u_xx - u(1 - u^4) = 0')
+    gf = u.diff(t) - u.diff(x, 2) - u*(1 - u**4)
+    print('  Các ứng viên M:', balance(gf, u))
+
+    run('tanh-coth Allen-Cahn u_t - u_xx - u + u^3 = 0',
+        u.diff(t) - u.diff(x, 2) - u + u**3, coth=True)

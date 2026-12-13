@@ -1,3 +1,7 @@
+"""Phương pháp tanh / tanh-coth / sech tìm nghiệm sóng chạy của PDE phi tuyến (SymPy).
+
+Hàm chính: tanh_method, sech_method, balance, balance_sech, solve_system, verify.
+"""
 import itertools
 import random
 import sympy as sp
@@ -82,7 +86,7 @@ def groebner_basis(eqs, unknowns):
     while name in names:
         name += '_'
     w = sp.Symbol(name)
-    rest = [x for x in unknowns if x not in (c1, c2)]
+    rest = [v for v in unknowns if v not in (c1, c2)]
     gens = [w] + rest[::-1] + [c2, c1]
     G = sp.groebner(list(eqs) + [c1 * w - 1], *gens, order='lex')
     return G, gens, w
@@ -131,8 +135,8 @@ def _c_as_parameters(s, unknowns, eqs):
         for ck in (c1, c2):
             if ck not in s:
                 continue
-            free = [x for x in unknowns if x not in s and x not in (c1, c2)
-                    and s[ck].has(x)]
+            free = [v for v in unknowns if v not in s and v not in (c1, c2)
+                    and s[ck].has(v)]
             if not free:
                 continue
             a = free[0]

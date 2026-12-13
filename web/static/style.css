@@ -146,7 +146,7 @@ textarea { font-family: var(--mono); font-size: 14px; resize: vertical; min-heig
 .help ul { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 
 /* thẻ chọn phương pháp */
-.methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.methods { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .mcard {
   position: relative; display: flex; flex-direction: column; gap: 2px; cursor: pointer;
   padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2);

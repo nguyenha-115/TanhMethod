@@ -74,11 +74,11 @@ if __name__ == '__main__':
     ax[0].plot(xk, k0, 'k:', label='t = 0')
     ax[0].plot(xk, kex, 'C0-', lw=2, label=f'chính xác, t = {T:g}')
     ax[0].plot(xk[::4], kT[::4], 'C3o', ms=3, label=f'số (phổ), t = {T:g}')
-    ax[0].set_title(f'KdV')
+    ax[0].set_title('KdV')
     ax[1].plot(xb, b0, 'k:', label='t = 0')
     ax[1].plot(xb, bex, 'C0-', lw=2, label=f'chính xác, t = {T:g}')
     ax[1].plot(xb[::20], bT[::20], 'C3o', ms=3, label=f'số (sai phân), t = {T:g}')
-    ax[1].set_title(f'Burgers')
+    ax[1].set_title('Burgers')
     for a in ax:
         a.set_xlabel('x'); a.set_ylabel('u'); a.legend(fontsize=8); a.grid(alpha=.3)
     plt.tight_layout()

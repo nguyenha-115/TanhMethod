@@ -1,7 +1,7 @@
 """Chạy phương pháp tanh trên các PDE kinh điển và kiểm chứng nghiệm."""
 import time
 import sympy as sp
-from tanh_method import x, t, tanh_method, sech_method, balance, verify
+from tanh_method import x, t, tanh_method, sech_method, verify
 
 u = sp.Function('u')(x, t)
 nu, alpha, beta = sp.symbols('nu alpha beta', positive=True)

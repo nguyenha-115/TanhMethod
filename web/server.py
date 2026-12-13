@@ -125,7 +125,7 @@ def parse_info(req):
 def solve(req):
     pde, params = parse_pde(req.get('pde'))
     method = req.get('method', 'tanh')
-    if method not in ('tanh', 'coth', 'sech'):
+    if method not in ('tanh', 'sech'):
         raise ValueError('Phương pháp không hợp lệ.')
     M = req.get('M')
     M = int(M) if M not in (None, '') else None
@@ -215,7 +215,7 @@ class Steps:
         self.pde, self.params, self.method, self.M = pde, params, method, M
         self.solver = solver
         self.solve_for, self.verify, self.out = solve_for, verify, out
-        self.sech, self.coth = method == 'sech', method == 'coth'
+        self.sech = method == 'sech'
         self.order = max((tm._deriv_order(d) for d in pde.atoms(sp.Derivative)), default=0)
 
     def add(self, key, blocks):
@@ -367,23 +367,11 @@ class Steps:
 
     def s_ansatz(self, M):
         a = sp.symbols(f'a0:{M + 1}')
-        if self.sech:
-            U_ans = sum(a[i] * tm.S**i for i in range(M + 1))
-            b, basis = (), tm.S
-            intro = 'Vậy ta tìm $U$ dưới dạng'
-        else:
-            b = sp.symbols(f'b1:{M + 1}') if self.coth else ()
-            U_ans = sum(a[i] * tm.T**i for i in range(M + 1))
-            if self.coth:
-                U_ans += sum(b[i - 1] * tm.T**(-i) for i in range(1, M + 1))
-            basis = tm.T
-            intro = ('Vậy ta tìm $U$ dưới dạng (gồm cả các lũy thừa âm của $T$, '
-                     r'tức các lũy thừa của $\coth\xi$)' if self.coth else 'Vậy ta tìm $U$ dưới dạng')
-        unknowns = list(a) + list(b) + [tm.c1, tm.c2] + list(self.solve_for)
-        disp = ' + '.join(sp.latex(term) for term in
-                          [a[i] * basis**i for i in range(M + 1)]
-                          + [b[i - 1] / basis**i for i in range(1, len(b) + 1)])
-        self.add('ansatz', [P(intro), MATH('U = ' + disp + '.')])
+        basis = tm.S if self.sech else tm.T
+        U_ans = sum(a[i] * basis**i for i in range(M + 1))
+        unknowns = list(a) + [tm.c1, tm.c2] + list(self.solve_for)
+        disp = ' + '.join(sp.latex(a[i] * basis**i) for i in range(M + 1))
+        self.add('ansatz', [P('Vậy ta tìm $U$ dưới dạng'), MATH('U = ' + disp + '.')])
         return U_ans, unknowns, basis
 
     def s_substitute(self, U_ans, M):
@@ -401,12 +389,8 @@ class Steps:
                     + [e for e in sp.Poly(q, tm.S).coeffs() if e != 0])
 
         expr = tm.reduce_to_T(self.pde, U, U_ans)
-        if self.coth:
-            expr = sp.expand(expr * tm.T**(4 * M + 4))
         poly = sp.Poly(sp.numer(sp.together(expr)), tm.T)
-        intro = 'Thay vào (1)' + (f' rồi nhân hai vế với $T^{{{4 * M + 4}}}$ để khử mẫu'
-                                  if self.coth else '') + ', ta được'
-        self.add('substitute', [P(intro), MATH(self._poly_latex(poly, 'T') + ' = 0.')])
+        self.add('substitute', [P('Thay vào (1), ta được'), MATH(self._poly_latex(poly, 'T') + ' = 0.')])
         return [e for e in poly.coeffs() if e != 0]
 
     @staticmethod
@@ -454,7 +438,7 @@ class Steps:
 
     def s_filter(self, sols, U_ans, basis):
         f = sp.sech if self.sech else sp.tanh
-        zero = {basis: 1} if self.coth else {basis: 0}
+        zero = {basis: 0}
         kept, n_dup = [], 0
         for s in sols:
             if s.get(tm.c1, tm.c1) == 0 or any(v.has(sp.I) for v in s.values()):
@@ -495,8 +479,7 @@ class Steps:
                 'symbols': sorted(str(s) for s in sol.free_symbols if s not in (tm.x, tm.t)),
             })
         if n_dup:
-            how = r'chỉ đổi dấu hoặc nhân đôi $\xi$' if self.coth else r'chỉ đổi dấu $\xi$'
-            b.append(P(f'Các nghiệm còn lại của hệ {how} nên cho lại các hàm $u$ ở trên.'))
+            b.append(P(r'Các nghiệm còn lại của hệ chỉ đổi dấu $\xi$ nên cho lại các hàm $u$ ở trên.'))
         consts = [r'\Delta'] + [sp.latex(c) for c in (tm.c1, tm.c2) if c in free]
         tail = ('trong đó ' + ', '.join(f'${c}$' for c in consts)
                 + (' là các hằng số tùy ý' if len(consts) > 1 else ' là hằng số tùy ý')
@@ -527,8 +510,8 @@ def _worker(req, q):
         q.put(('err', f'{type(e).__name__}: {e}'))
 
 
-METHOD_NAMES = {'tanh': 'tanh', 'sech': 'sech', 'coth': 'tanh–coth'}
-AUTO_ORDER = ['tanh', 'sech', 'coth']                  # từ nhanh đến chậm
+METHOD_NAMES = {'tanh': 'tanh', 'sech': 'sech'}
+AUTO_ORDER = ['tanh', 'sech']                          # từ nhanh đến chậm
 
 
 def _run_one(req, timeout):
@@ -610,7 +593,7 @@ def mark_duplicates(runs):
 
 
 def run_auto(req, timeout):
-    """Chạy song song cả ba phương pháp, mỗi phương pháp một tiến trình, chung một hạn chót."""
+    """Chạy song song cả hai phương pháp, mỗi phương pháp một tiến trình, chung một hạn chót."""
     pde, _ = parse_pde(req.get('pde'))
     ctx = mp.get_context('spawn')
     t0 = time.time()
