@@ -36,7 +36,7 @@ def make_travelling(fn='travelling.gif'):
                      label=f'$c_1={k}$, $c_2={-4*k**3:.3g}$')[0]
           for k, col in [(1.0, 'C0'), (0.7, 'C1')]]
     ax[0].set(xlim=(-10, 30), ylim=(-0.1, 2.3), xlabel='x', ylabel='u',
-              title='KdV: soliton $2c_1^2\\mathrm{sech}^2\\xi$ ($c_2 = -4c_1^3$)')
+              title='KdV: $2c_1^2\\mathrm{sech}^2\\xi$ ($c_2 = -4c_1^3$)')
     ax[0].legend(loc='upper right', fontsize=8)
     l2, = ax[1].plot([], [], 'C3', lw=2)
     ax[1].plot(x2, allen_cahn_front(x2, 0), 'k:', lw=1)

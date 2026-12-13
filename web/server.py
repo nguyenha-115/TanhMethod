@@ -136,12 +136,15 @@ def solve(req):
     if unknown:
         raise ValueError(f'Tham số "{sorted(unknown)[0]}" không có trong PDE.')
     solve_for = [p for p in params if str(p) in want]
+    solver = req.get('solver') or 'groebner'
+    if solver not in ('groebner', 'solve'):
+        raise ValueError('Cách giải hệ không hợp lệ.')
 
     t0 = time.time()
     out = {'pde_latex': pde_latex(pde), 'method': method, 'steps': [], 'solutions': [],
            'error': None, 'time_solve': None}
     try:
-        Steps(pde, params, method, M, solve_for, req.get('verify', True), out).run()
+        Steps(pde, params, method, M, solve_for, req.get('verify', True), out, solver).run()
     except ValueError as e:
         out['error'] = str(e)                          # vẫn trả về các bước đã làm được
     out['time_total'] = round(time.time() - t0, 2)
@@ -208,8 +211,9 @@ def _cond_latex(s):
 class Steps:
     """Lời giải viết liền mạch như một bài giải bình thường (không đánh số bước)."""
 
-    def __init__(self, pde, params, method, M, solve_for, verify, out):
+    def __init__(self, pde, params, method, M, solve_for, verify, out, solver='groebner'):
         self.pde, self.params, self.method, self.M = pde, params, method, M
+        self.solver = solver
         self.solve_for, self.verify, self.out = solve_for, verify, out
         self.sech, self.coth = method == 'sech', method == 'coth'
         self.order = max((tm._deriv_order(d) for d in pde.atoms(sp.Derivative)), default=0)
@@ -351,10 +355,10 @@ class Steps:
         ints = [m for m in sorted(found) if m.is_integer]
         if not ints:
             blocks.append(P(f'$M = {sp.latex(sorted(found)[0])}$ không nguyên nên phải đổi biến '
-                            r'$u = v^{1/M}$ trước khi tìm nghiệm dạng này.'))
+                            r'$u = v^{M}$ trước khi tìm nghiệm dạng này.'))
             self.add('balance', blocks)
             raise ValueError(f'M không nguyên {[str(m) for m in sorted(found)]}: '
-                             'cần đổi biến u = v^(1/M) trước.')
+                             'cần đổi biến u = v^M trước.')
         M = int(ints[0])
         if len(found) > 1:
             blocks.append(P(f'Lấy $M = {M}$.'))
@@ -423,7 +427,28 @@ class Steps:
 
     def s_solve(self, eqs, unknowns):
         t0 = time.time()
-        sols = tm.solve_system(eqs, unknowns)
+        if self.solver != 'groebner':
+            sols = tm.solve_system(eqs, unknowns, 'solve')
+            self.out['time_solve'] = round(time.time() - t0, 2)
+            return sols
+        G, gens, w = tm.groebner_basis(eqs, unknowns)
+        order = ' > '.join(sp.latex(g) for g in gens)
+        b = [P(r'Để giải hệ, ta dùng cơ sở Gröbner. Vì nghiệm cần có $c_1 \neq 0$, thêm ẩn phụ '
+               f'${sp.latex(w)}$ và phương trình $c_1 {sp.latex(w)} - 1 = 0$ (mẹo Rabinowitsch). '
+               f'Với thứ tự từ điển ${order}$, cơ sở Gröbner của hệ là')]
+        exprs = list(G.exprs)
+        if exprs == [1]:
+            b += [MATH(r'G = \{1\}.'),
+                  P(r'Vì $1 \in G$ nên hệ vô nghiệm khi $c_1 \neq 0$.')]
+        else:
+            body = r' \\ '.join(f'{sp.latex(g)} = 0' for g in exprs)
+            sysm = r'\begin{cases} ' + body + r' \end{cases}'
+            b += [MATH(sysm) if len(sysm) <= LIMIT else EQS([f'{sp.latex(g)} = 0' for g in exprs]),
+                  P(f'Hệ này tương đương với hệ trên (khi $c_1 \\neq 0$). Thay ${sp.latex(w)} = 1/c_1$, '
+                    'các phương trình cuối chỉ còn ít ẩn nên ta giải lần lượt từ dưới lên '
+                    '(định lý khử).')]
+        self.add('groebner', b)
+        sols = tm.solve_groebner(eqs, unknowns, (G, gens, w))
         self.out['time_solve'] = round(time.time() - t0, 2)
         return sols
 
@@ -449,8 +474,9 @@ class Steps:
             self.add('result', [P(r'Hệ trên không có nghiệm thực với $c_1 \neq 0$ cho $U$ khác hằng, '
                                   'nên phương trình không có nghiệm sóng chạy dạng này.')])
             return
-        b = [P(r'Giải hệ (bỏ các nghiệm có $c_1 = 0$, nghiệm phức và nghiệm cho $U$ là hằng số), '
-               'ta được' + (':' if len(kept) > 1 else ''))]
+        drop = ('nghiệm phức và nghiệm cho $U$ là hằng số' if self.solver == 'groebner'
+                else r'các nghiệm có $c_1 = 0$, nghiệm phức và nghiệm cho $U$ là hằng số')
+        b = [P(f'Giải hệ (bỏ {drop}), ta được' + (':' if len(kept) > 1 else ''))]
         multi = len(kept) > 1
         free = set()
         for i, (cond, sol) in enumerate(kept, 1):

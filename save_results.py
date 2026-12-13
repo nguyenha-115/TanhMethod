@@ -5,7 +5,7 @@ import time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, 'output')
-SCRIPTS = ['examples', 'parkes_check', 'test_more', 'numerical_check', 'visualize']
+SCRIPTS = ['examples', 'test_more', 'numerical_check', 'visualize']
 
 
 def run(name):

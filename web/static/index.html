@@ -30,7 +30,6 @@
     </svg>
     <div>
       <h1>Tìm nghiệm sóng chạy của PDE phi tuyến bằng tính toán ký hiệu</h1>
-      <p class="sub">Phương pháp tanh · sech · tanh–coth</p>
     </div>
   </div>
   <button type="button" id="theme" class="icon-btn" title="Đổi giao diện sáng / tối" aria-label="Đổi giao diện sáng / tối">
@@ -97,6 +96,12 @@
         </div>
         <label class="field"><span class="label">Giải cả cho tham số</span>
           <input id="solvefor" placeholder="vd: nu, alpha" spellcheck="false">
+        </label>
+        <label class="field"><span class="label">Giải hệ đa thức bằng</span>
+          <span class="select-wrap"><select id="solver">
+            <option value="groebner" selected>Cơ sở Gröbner</option>
+            <option value="solve">sympy.solve</option>
+          </select></span>
         </label>
         <label class="switch"><input type="checkbox" id="verify" checked><span>Kiểm chứng nghiệm (thế ngược vào PDE)</span></label>
       </div>

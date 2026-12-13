@@ -236,7 +236,7 @@ async function solve() {
   try {
     const r = await api('/api/solve', {
       pde: $('#pde').value, method: method(), M: $('#M').value,
-      timeout: $('#timeout').value, solve_for: $('#solvefor').value,
+      timeout: $('#timeout').value, solve_for: $('#solvefor').value, solver: $('#solver').value,
       verify: $('#verify').checked,
     });
     runs = r.auto ? r.runs : [{ method: r.method, status: 'ok', data: r }];

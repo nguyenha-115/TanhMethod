@@ -69,13 +69,123 @@ def reduce_to_T(pde, u, U):
 
 
 # Giải hệ đại số
-def solve_system(eqs, unknowns):
+def groebner_basis(eqs, unknowns):
+    """Cơ sở Gröbner của hệ theo thứ tự từ điển (lex).
+
+    Thêm phương trình c1*w - 1 = 0 (mẹo Rabinowitsch) để loại nghiệm suy biến c1 = 0.
+    Thứ tự biến: w > (các ẩn còn lại, ngược) > c2 > c1, nên các đa thức cuối của cơ sở
+    chỉ chứa c1, c2 và ta giải dần từ dưới lên (định lý khử).
+    Trả về (G, gens, w).
+    """
+    names = {str(sym) for e in eqs for sym in e.free_symbols}
+    name = 'w'
+    while name in names:
+        name += '_'
+    w = sp.Symbol(name)
+    rest = [x for x in unknowns if x not in (c1, c2)]
+    gens = [w] + rest[::-1] + [c2, c1]
+    G = sp.groebner(list(eqs) + [c1 * w - 1], *gens, order='lex')
+    return G, gens, w
+
+
+def solve_groebner(eqs, unknowns, G=None):
+    """Giải hệ qua cơ sở Gröbner: tính G (lex) rồi giải hệ G, tương đương hệ gốc khi c1 != 0."""
+    if G is None:
+        G, gens, w = groebner_basis(eqs, unknowns)
+    else:
+        G, gens, w = G
+    if list(G.exprs) == [1]:                           # hệ vô nghiệm (với c1 != 0)
+        return []
+    # c1*w - 1 thuộc G nên w = 1/c1: khử w rồi giải theo các ẩn gốc (c1 != 0)
+    reduced = []
+    for g in G.exprs:
+        if g == c1 * w - 1:
+            continue
+        r = sp.numer(sp.together(g.subs(w, 1 / c1)))
+        if r != 0 and r not in reduced:
+            reduced.append(sp.expand(r))
+    out = []
+    for s in sp.solve(reduced, unknowns, dict=True):
+        for s in _c_as_parameters(s, unknowns, reduced):
+            if s.get(c1, c1) == 0:                     # khi khử mẫu có thể sinh c1 = 0
+                continue
+            s = {k: sp.simplify(v) for k, v in s.items()}
+            if s not in out:
+                out.append(s)
+    return out
+
+
+def _c_as_parameters(s, unknowns, eqs):
+    """Viết lại một bộ nghiệm để c1, c2 là tham số tự do khi có thể (như trong báo cáo).
+
+    sp.solve có thể chọn hệ số a_i làm tham số tự do và giải ra c1 = f(a_i); khi đó giải
+    ngược a_i theo c1 rồi thế vào các giá trị khác. Có thể tách thành nhiều bộ (nhiều căn).
+    Giải ngược căn bậc hai sinh ra sqrt(c1^2) (= c1 hay -c1 tùy dấu): thử cả hai và chỉ giữ
+    bộ thỏa hệ; nếu không bộ nào thỏa thì giữ nguyên bộ nghiệm ban đầu.
+    """
+    s = {k: sp.sympify(v) for k, v in s.items()}
+    s0 = dict(s)
+    todo, done = [dict(s)], []
+    while todo:
+        s = todo.pop()
+        for ck in (c1, c2):
+            if ck not in s:
+                continue
+            free = [x for x in unknowns if x not in s and x not in (c1, c2)
+                    and s[ck].has(x)]
+            if not free:
+                continue
+            a = free[0]
+            # check=False: sp.solve tự loại nghiệm khi chưa biết dấu c1; tính đúng đắn
+            # được kiểm lại bằng _satisfies bên dưới
+            roots = sp.solve(sp.Eq(ck, s[ck]), a, check=False)
+            if not roots:
+                continue
+            for r in roots:
+                new = {k: v.subs(a, r) for k, v in s.items() if k != ck}
+                new[a] = r
+                todo.append(new)
+            break
+        else:
+            done.append(s)
+    good = []
+    for d in done:
+        for v in _sign_variants(d):
+            if v not in good and _satisfies(v, eqs):
+                good.append(v)
+    return good or [s0]
+
+
+def _sign_variants(s):
+    """Các cách thay sqrt(c^2), |c| bằng c hoặc -c (c = c1, c2)."""
+    out = [s]
+    for ck in (c1, c2):
+        half = lambda e, ck=ck: (e.is_Pow and e.base == ck**2 and (2 * e.exp).is_integer
+                                 and not e.exp.is_integer)
+        if not any(v.has(sp.Abs(ck)) or v.find(half) for v in s.values()):
+            continue
+        out = [{k: v.replace(half, lambda e, sg=sg, ck=ck: (sg * ck)**(2 * e.exp))
+                    .subs(sp.Abs(ck), sg * ck) for k, v in d.items()}
+               for d in out for sg in (1, -1)]
+    return out
+
+
+def _satisfies(s, eqs):
+    return all(sp.simplify(sp.expand(e.subs(s))) == 0 for e in eqs)
+
+
+def solve_system(eqs, unknowns, method='groebner'):
     """Giải hệ theo các ẩn (trong đó có c1, c2) và trả về các bộ nghiệm dạng dict.
+
+    method='groebner' (mặc định): qua cơ sở Gröbner, xem solve_groebner.
+    method='solve': gọi thẳng sp.solve (cách cũ, mô tả dưới đây).
 
     sp.solve không ổn định khi c1, c2 là hai ẩn riêng (Allen-Cahn bị treo), nên khi giải
     ta đặt tạm c2 = -c1*v (luôn có c1 != 0 vì nghiệm c1 = 0 bị loại), rồi đổi ngược
     v = -c2/c1 để kết quả viết theo c1, c2 như trong báo cáo.
     """
+    if method == 'groebner':
+        return solve_groebner(eqs, unknowns)
     # Dùng Symbol thường (không dùng Dummy: thứ tự biến khác làm sp.solve chậm hẳn),
     # đặt tên tránh trùng tham số của PDE.
     names = {str(sym) for e in eqs for sym in e.free_symbols}
@@ -102,14 +212,14 @@ def solve_system(eqs, unknowns):
 
 # Solver
 def tanh_method(pde, u, M=None, coth=False, params=(), real_only=True,
-                verbose=True):
+                verbose=True, solver='groebner'):
     if M is None:
         cands = balance(pde, u)
         if verbose:
             print('  Balance -> M =', cands)
         ints = [m for m in cands if m.is_integer]
         if not ints:
-            raise ValueError(f'M không nguyên {cands}: cần đổi biến u = v^(1/M) trước.')
+            raise ValueError(f'M không nguyên {cands}: cần đổi biến u = v^M trước.')
         M = int(ints[0])
 
     a = sp.symbols(f'a0:{M + 1}')
@@ -127,7 +237,7 @@ def tanh_method(pde, u, M=None, coth=False, params=(), real_only=True,
     if verbose:
         print(f'  Ansatz bậc M={M}, {len(eqs)} phương trình, {len(unknowns)} ẩn')
 
-    sols = solve_system(eqs, unknowns)
+    sols = solve_system(eqs, unknowns, solver)
 
     results = []
     for s in sols:
@@ -141,8 +251,8 @@ def tanh_method(pde, u, M=None, coth=False, params=(), real_only=True,
         # rút gọn theo T trước rồi mới thay T = tanh(xi): nhanh hơn nhiều khi có Delta
         sol = sp.simplify(Us).subs(T, sp.tanh(xi.subs(s)))
         # Khử trùng lặp: (c1, c2, a_lẻ) và (-c1, -c2, -a_lẻ) cho cùng một nghiệm; với
-        # tanh-coth, nhiều nghiệm chỉ là nghiệm tanh/coth với đối số gấp đôi
-        # (nhận xét của Parkes 2010). So sánh bằng cách rút gọn hiệu số.
+        # tanh-coth, nhiều nghiệm chỉ là nghiệm tanh/coth với đối số gấp đôi.
+        # So sánh bằng cách rút gọn hiệu số.
         if any(same_solution(sol, old) for _, old in results):
             continue
         results.append((s, sol))
@@ -213,7 +323,8 @@ def reduce_to_S(pde, u, U):
     return sp.expand(p), sp.expand(q)
 
 
-def sech_method(pde, u, M=None, params=(), real_only=True, verbose=True):
+def sech_method(pde, u, M=None, params=(), real_only=True, verbose=True,
+                solver='groebner'):
     if M is None:
         cands = balance_sech(pde, u)
         if verbose:
@@ -230,7 +341,7 @@ def sech_method(pde, u, M=None, params=(), real_only=True, verbose=True):
     unknowns = list(a) + [c1, c2] + list(params)
     if verbose:
         print(f'  Ansatz sech bậc M={M}, {len(eqs)} phương trình, {len(unknowns)} ẩn')
-    sols = solve_system(eqs, unknowns)
+    sols = solve_system(eqs, unknowns, solver)
 
     results = []
     for s in sols:
@@ -252,7 +363,7 @@ def same_solution(f, g):
     """f, g là cùng một họ nghiệm (Delta chạy trên R) nếu chúng trùng nhau tại Delta = 0:
     nếu F(c1 x + c2 t) = G(k(c1 x + c2 t)) thì F(xi + Delta) = G(k xi + k Delta).
     Nhờ vậy bắt được cả hai loại trùng lặp: đổi dấu xi (bộ (c1, c2, a_lẻ) và
-    (-c1, -c2, -a_lẻ)) và đối số gấp đôi của tanh-coth (nhận xét của Parkes 2010).
+    (-c1, -c2, -a_lẻ)) và đối số gấp đôi của tanh-coth.
     Khi c1 đã xác định còn c2 là tham số tự do, đổi dấu xi phải kèm c2 -> -c2."""
     f, g = f.subs(Delta, 0), g.subs(Delta, 0)
     cands = [g]
