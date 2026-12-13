@@ -75,9 +75,9 @@ def parse_pde(text):
         raise ValueError(f'Đạo hàm không hợp lệ: {bad_deriv[0]} (chỉ dùng x, t, vd. u_xxt).')
 
     params = _names(text) - set(FUNCS) - {'u', 'x', 't', 'Derivative'}
-    clash = sorted(n for n in params if n in RESERVED or re.fullmatch(r'[ab]\d+', n))
+    clash = sorted(n for n in params if n in RESERVED or re.fullmatch(r'a\d+', n))
     if clash:
-        raise ValueError(f'Tên "{clash[0]}" trùng ký hiệu nội bộ (c1, c2, Delta, a0, a1, b1, ...). '
+        raise ValueError(f'Tên "{clash[0]}" trùng ký hiệu nội bộ (c1, c2, Delta, a0, a1, ...). '
                          'Hãy đổi tên tham số.')
     local = {'u': U, 'x': tm.x, 't': tm.t, 'Derivative': sp.Derivative, **FUNCS}
     local.update({n: sp.Symbol(n, positive=True) for n in params})

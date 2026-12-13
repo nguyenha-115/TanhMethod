@@ -1,7 +1,3 @@
-"""Phương pháp tanh / tanh-coth / sech tìm nghiệm sóng chạy của PDE phi tuyến (SymPy).
-
-Hàm chính: tanh_method, sech_method, balance, balance_sech, solve_system, verify.
-"""
 import itertools
 import random
 import sympy as sp
@@ -74,13 +70,6 @@ def reduce_to_T(pde, u, U):
 
 # Giải hệ đại số
 def groebner_basis(eqs, unknowns):
-    """Cơ sở Gröbner của hệ theo thứ tự từ điển (lex).
-
-    Thêm phương trình c1*w - 1 = 0 (mẹo Rabinowitsch) để loại nghiệm suy biến c1 = 0.
-    Thứ tự biến: w > (các ẩn còn lại, ngược) > c2 > c1, nên các đa thức cuối của cơ sở
-    chỉ chứa c1, c2 và ta giải dần từ dưới lên (định lý khử).
-    Trả về (G, gens, w).
-    """
     names = {str(sym) for e in eqs for sym in e.free_symbols}
     name = 'w'
     while name in names:
@@ -120,13 +109,6 @@ def solve_groebner(eqs, unknowns, G=None):
 
 
 def _c_as_parameters(s, unknowns, eqs):
-    """Viết lại một bộ nghiệm để c1, c2 là tham số tự do khi có thể (như trong báo cáo).
-
-    sp.solve có thể chọn hệ số a_i làm tham số tự do và giải ra c1 = f(a_i); khi đó giải
-    ngược a_i theo c1 rồi thế vào các giá trị khác. Có thể tách thành nhiều bộ (nhiều căn).
-    Giải ngược căn bậc hai sinh ra sqrt(c1^2) (= c1 hay -c1 tùy dấu): thử cả hai và chỉ giữ
-    bộ thỏa hệ; nếu không bộ nào thỏa thì giữ nguyên bộ nghiệm ban đầu.
-    """
     s = {k: sp.sympify(v) for k, v in s.items()}
     s0 = dict(s)
     todo, done = [dict(s)], []
@@ -161,7 +143,6 @@ def _c_as_parameters(s, unknowns, eqs):
 
 
 def _sign_variants(s):
-    """Các cách thay sqrt(c^2), |c| bằng c hoặc -c (c = c1, c2)."""
     out = [s]
     for ck in (c1, c2):
         half = lambda e, ck=ck: (e.is_Pow and e.base == ck**2 and (2 * e.exp).is_integer
@@ -179,15 +160,6 @@ def _satisfies(s, eqs):
 
 
 def solve_system(eqs, unknowns, method='groebner'):
-    """Giải hệ theo các ẩn (trong đó có c1, c2) và trả về các bộ nghiệm dạng dict.
-
-    method='groebner' (mặc định): qua cơ sở Gröbner, xem solve_groebner.
-    method='solve': gọi thẳng sp.solve (cách cũ, mô tả dưới đây).
-
-    sp.solve không ổn định khi c1, c2 là hai ẩn riêng (Allen-Cahn bị treo), nên khi giải
-    ta đặt tạm c2 = -c1*v (luôn có c1 != 0 vì nghiệm c1 = 0 bị loại), rồi đổi ngược
-    v = -c2/c1 để kết quả viết theo c1, c2 như trong báo cáo.
-    """
     if method == 'groebner':
         return solve_groebner(eqs, unknowns)
     # Dùng Symbol thường (không dùng Dummy: thứ tự biến khác làm sp.solve chậm hẳn),
@@ -215,7 +187,7 @@ def solve_system(eqs, unknowns, method='groebner'):
 
 
 # Solver
-def tanh_method(pde, u, M=None, coth=False, params=(), real_only=True,
+def tanh_method(pde, u, M=None, params=(), real_only=True,
                 verbose=True, solver='groebner'):
     if M is None:
         cands = balance(pde, u)
@@ -227,17 +199,12 @@ def tanh_method(pde, u, M=None, coth=False, params=(), real_only=True,
         M = int(ints[0])
 
     a = sp.symbols(f'a0:{M + 1}')
-    b = sp.symbols(f'b1:{M + 1}') if coth else ()
     U = sum(a[i] * T**i for i in range(M + 1))
-    if coth:
-        U += sum(b[i - 1] * T**(-i) for i in range(1, M + 1))
 
     expr = reduce_to_T(pde, u, U)
-    if coth:  # nhân để thành đa thức
-        expr = sp.expand(expr * T**(4 * M + 4))
     poly = sp.Poly(sp.numer(sp.together(expr)), T)
     eqs = [e for e in poly.coeffs() if e != 0]
-    unknowns = list(a) + list(b) + [c1, c2] + list(params)
+    unknowns = list(a) + [c1, c2] + list(params)
     if verbose:
         print(f'  Ansatz bậc M={M}, {len(eqs)} phương trình, {len(unknowns)} ẩn')
 
@@ -250,13 +217,11 @@ def tanh_method(pde, u, M=None, coth=False, params=(), real_only=True,
         if real_only and any(v.has(sp.I) for v in s.values()):
             continue                                   # bỏ nghiệm phức
         Us = U.subs(s)
-        if sp.simplify(Us - Us.subs({T: 0} if not coth else {T: 1})) == 0:
+        if sp.simplify(Us - Us.subs(T, 0)) == 0:
             continue                                   # nghiệm hằng
         # rút gọn theo T trước rồi mới thay T = tanh(xi): nhanh hơn nhiều khi có Delta
         sol = sp.simplify(Us).subs(T, sp.tanh(xi.subs(s)))
-        # Khử trùng lặp: (c1, c2, a_lẻ) và (-c1, -c2, -a_lẻ) cho cùng một nghiệm; với
-        # tanh-coth, nhiều nghiệm chỉ là nghiệm tanh/coth với đối số gấp đôi.
-        # So sánh bằng cách rút gọn hiệu số.
+        # Khử trùng lặp: (c1, c2, a_lẻ) và (-c1, -c2, -a_lẻ) cho cùng một nghiệm.
         if any(same_solution(sol, old) for _, old in results):
             continue
         results.append((s, sol))
@@ -364,11 +329,6 @@ def sech_method(pde, u, M=None, params=(), real_only=True, verbose=True,
 
 
 def same_solution(f, g):
-    """f, g là cùng một họ nghiệm (Delta chạy trên R) nếu chúng trùng nhau tại Delta = 0:
-    nếu F(c1 x + c2 t) = G(k(c1 x + c2 t)) thì F(xi + Delta) = G(k xi + k Delta).
-    Nhờ vậy bắt được cả hai loại trùng lặp: đổi dấu xi (bộ (c1, c2, a_lẻ) và
-    (-c1, -c2, -a_lẻ)) và đối số gấp đôi của tanh-coth.
-    Khi c1 đã xác định còn c2 là tham số tự do, đổi dấu xi phải kèm c2 -> -c2."""
     f, g = f.subs(Delta, 0), g.subs(Delta, 0)
     cands = [g]
     if c2 in g.free_symbols and c1 not in g.free_symbols:
@@ -378,8 +338,6 @@ def same_solution(f, g):
 
 def _same(f, g):
     d = f - g
-    # Thử số trước: hiệu khác 0 tại một điểm ngẫu nhiên thì chắc chắn khác nhau,
-    # tránh gọi simplify (rất chậm) trên hai nghiệm khác nhau.
     rng = random.Random(0)
     for _ in range(3):
         v = complex(d.subs({sym: rng.uniform(0.3, 0.9) for sym in d.free_symbols}).evalf())

@@ -1,4 +1,3 @@
-"""Chạy các script và lưu log/hình vào output/.  Dùng: python save_results.py [tên ...]"""
 import os
 import subprocess
 import sys

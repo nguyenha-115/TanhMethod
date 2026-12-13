@@ -1,8 +1,3 @@
-"""
-Kiểm chứng số: giải PDE bằng phương pháp số với điều kiện đầu lấy từ nghiệm
-chính xác (tìm bởi phương pháp tanh), rồi so sánh tại thời điểm T.
-Ký hiệu theo báo cáo: xi = c1*x + c2*t + Delta.
-"""
 import numpy as np
 import matplotlib
 matplotlib.use('Agg')

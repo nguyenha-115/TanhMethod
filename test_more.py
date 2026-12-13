@@ -1,4 +1,4 @@
-"""Thử nghiệm bổ sung: Kuramoto-Sivashinsky, Fisher tổng quát (balance), tanh-coth cho Allen-Cahn."""
+"""Thử nghiệm bổ sung: Kuramoto-Sivashinsky, Fisher tổng quát (balance)."""
 import time
 import sympy as sp
 from tanh_method import x, t, tanh_method, balance, verify
@@ -22,5 +22,3 @@ if __name__ == '__main__':
     gf = u.diff(t) - u.diff(x, 2) - u*(1 - u**4)
     print('  Các ứng viên M:', balance(gf, u))
 
-    run('tanh-coth Allen-Cahn u_t - u_xx - u + u^3 = 0',
-        u.diff(t) - u.diff(x, 2) - u + u**3, coth=True)
