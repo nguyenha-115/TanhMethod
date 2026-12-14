@@ -135,16 +135,29 @@ def parse_info(req):
             'balance_sech': [str(m) for m in tm.balance_sech(pde, U)]}
 
 
+def parse_M(text):
+    """'' -> None (tự động); '2' -> 2; '2/3' hoặc '0.5' -> Rational (đổi biến u = v^M)."""
+    text = str(text if text is not None else '').strip().replace(',', '.')
+    if not text:
+        return None
+    m = re.fullmatch(r'(\d+)\s*/\s*(\d+)|\d+(\.\d+)?', text)
+    if not m or (m.group(2) is not None and int(m.group(2)) == 0):
+        raise ValueError('M phải là số nguyên hoặc phân số dương, vd. 2 hoặc 2/3.')
+    M = sp.Rational(int(m.group(1)), int(m.group(2))) if m.group(1) else sp.Rational(text)
+    if M.is_integer and not 1 <= M <= 8:
+        raise ValueError('M nguyên phải trong khoảng 1..8.')
+    if not M.is_integer and not (0 < M <= 8 and M.q <= 12):
+        raise ValueError('M phân số phải trong khoảng (0, 8] với mẫu số không quá 12.')
+    return int(M) if M.is_integer else M
+
+
 #  giải (tiến trình con)
 def solve(req):
     pde, params = parse_pde(req.get('pde'))
     method = req.get('method', 'tanh')
     if method not in ('tanh', 'sech'):
         raise ValueError('Phương pháp không hợp lệ.')
-    M = req.get('M')
-    M = int(M) if M not in (None, '') else None
-    if M is not None and not 1 <= M <= 8:
-        raise ValueError('M phải trong khoảng 1..8.')
+    M = parse_M(req.get('M'))
     want = {n.strip() for n in re.split(r'[,\s]+', req.get('solve_for') or '') if n.strip()}
     unknown = want - {str(p) for p in params}
     if unknown:
@@ -264,21 +277,36 @@ class Steps:
 
     # đổi biến khi M không nguyên
     def s_power_change(self):
-        degs = self._degs()
-        found = self._found(degs)
-        if not found or any(m.is_integer for m in found):
-            return
+        forced = self.M is not None and not sp.Integer(self.M) == self.M   # M phân số nhập tay
+        if forced:
+            cands = [sp.Rational(self.M)]
+            head = [P(f'Ta tìm nghiệm với bậc $M = {sp.latex(cands[0])}$ (nhập thủ công).')]
+        else:
+            if self.M is not None:
+                return                                 # M nguyên nhập tay: giải trực tiếp theo u
+            degs = self._degs()
+            found = self._found(degs)
+            if not found or any(m.is_integer for m in found):
+                return
+            cands = sorted(found)
+            head = self._balance_blocks(degs, found)
         taken = {str(s) for s in self.pde.free_symbols}
         name = next(n for n in ('v', 'w', 'z', 'y', 'q') if n not in taken)
         fn = sp.Function(name)(tm.x, tm.t)
-        for k in sorted(found):
+        for k in cands:
             res = power_change(self.pde, k, fn)
             if res:
                 break
         else:
+            if forced:
+                self.add('power', self._intro() + head + [P(
+                    f'Đổi biến $u = {name}^{{{sp.latex(cands[0])}}}$ không khử được hết các lũy thừa '
+                    'phân số, nên không đưa được về phương trình đa thức.')])
+                raise ValueError(f'Với M = {cands[0]}, đổi biến u = v^M không đưa được về phương '
+                                 'trình đa thức. Thử M khác hoặc để trống để tự động.')
             return                                     # s_balance sẽ báo M không nguyên
         new, mult = res
-        b = self._intro() + self._balance_blocks(degs, found)
+        b = self._intro() + head
         b.append(P(f'Vì $M = {sp.latex(k)}$ không phải số nguyên nên $U$ không thể là đa thức theo '
                    f'${"S" if self.sech else "T"}$. Ta đổi biến $u = {name}^{{M}}$, tức là'))
         b.append(MATH(rf'u = {name}^{{{sp.latex(k)}}} \quad\Longleftrightarrow\quad '
@@ -295,6 +323,8 @@ class Steps:
         self.add('power', b)
         self.pde, self.fn, self.fname, self.k = new, fn, name, k
         self.order = max((tm._deriv_order(d) for d in new.atoms(sp.Derivative)), default=0)
+        if forced:
+            self.M = 1                                 # u = v^M nên v có bậc 1
 
     def s_travelling(self):
         b = [] if self.k else self._intro()
