@@ -102,15 +102,29 @@ def parse_plain(text):
     return parse_expr(text, local_dict=local, transformations=standard_transformations)
 
 
-def disp_latex(expr):
+def disp_latex(expr, fn=U, name='u'):
     """LaTeX gọn: u_{xx} thay cho đạo hàm riêng đầy đủ."""
-    reps = {d: sp.Symbol('u_{' + ''.join(str(v) * n for v, n in d.variable_count) + '}')
-            for d in expr.atoms(sp.Derivative)}
-    return sp.latex(expr.xreplace(reps).xreplace({U: sp.Symbol('u')}))
+    reps = {d: sp.Symbol(name + '_{' + ''.join(str(v) * n for v, n in d.variable_count) + '}')
+            for d in expr.atoms(sp.Derivative) if d.expr == fn}
+    return sp.latex(expr.xreplace(reps).xreplace({fn: sp.Symbol(name)}))
 
 
-def pde_latex(pde):
-    return disp_latex(pde) + ' = 0'
+def pde_latex(pde, fn=U, name='u'):
+    return disp_latex(pde, fn, name) + ' = 0'
+
+
+def power_change(pde, k, fn):
+    """Đổi biến u = fn^k (k = M không nguyên, khi đó fn có bậc 1). Trả về (PDE đa thức theo fn,
+    thừa số đã nhân vào hai vế), hoặc None nếu không khử được hết lũy thừa phân số."""
+    e = sp.expand(pde.subs(U, fn**k).doit())
+    exps = [sum((p for b, p in (f.as_base_exp() for f in sp.Mul.make_args(term)) if b == fn),
+                sp.Integer(0))
+            for term in sp.Add.make_args(e)]
+    lo = min(exps)
+    if any(not (p - lo).is_integer for p in exps):
+        return None
+    c, new = sp.expand(e * fn**(-lo)).as_content_primitive()
+    return sp.expand(new), fn**(-lo) / c
 
 
 def parse_info(req):
@@ -217,11 +231,17 @@ class Steps:
         self.solve_for, self.verify, self.out = solve_for, verify, out
         self.sech = method == 'sech'
         self.order = max((tm._deriv_order(d) for d in pde.atoms(sp.Derivative)), default=0)
+        # ẩn hàm đang giải: u, hoặc v sau khi đổi biến u = v^k (khi M không nguyên)
+        self.pde0, self.fn, self.fname, self.k = pde, U, 'u', None
 
     def add(self, key, blocks):
         self.out['steps'].append({'key': key, 'blocks': blocks})
 
+    def _dl(self, expr):
+        return disp_latex(expr, self.fn, self.fname)
+
     def run(self):
+        self.s_power_change()
         self.s_travelling()
         self.s_sech_change() if self.sech else self.s_tanh_change()
         M = self.s_balance()
@@ -233,22 +253,60 @@ class Steps:
         self.s_result(kept, n_dup)
 
     # phương trình + sóng chạy
-    def s_travelling(self):
-        b = [P('Xét phương trình'), MATH(pde_latex(self.pde))]
+    def _intro(self):
+        b = [P('Xét phương trình'), MATH(pde_latex(self.pde0))]
         if self.params:
             names = ', '.join(f'${sp.latex(p)}$' for p in self.params)
             b.append(P(f'với {names} là {"các hằng số dương" if len(self.params) > 1 else "hằng số dương"}'
                        + (', trong đó ' + ', '.join(f'${sp.latex(p)}$' for p in self.solve_for)
                           + ' chưa biết, cần tìm cùng các hệ số' if self.solve_for else '') + '.'))
+        return b
+
+    # đổi biến khi M không nguyên
+    def s_power_change(self):
+        degs = self._degs()
+        found = self._found(degs)
+        if not found or any(m.is_integer for m in found):
+            return
+        taken = {str(s) for s in self.pde.free_symbols}
+        name = next(n for n in ('v', 'w', 'z', 'y', 'q') if n not in taken)
+        fn = sp.Function(name)(tm.x, tm.t)
+        for k in sorted(found):
+            res = power_change(self.pde, k, fn)
+            if res:
+                break
+        else:
+            return                                     # s_balance sẽ báo M không nguyên
+        new, mult = res
+        b = self._intro() + self._balance_blocks(degs, found)
+        b.append(P(f'Vì $M = {sp.latex(k)}$ không phải số nguyên nên $U$ không thể là đa thức theo '
+                   f'${"S" if self.sech else "T"}$. Ta đổi biến $u = {name}^{{M}}$, tức là'))
+        b.append(MATH(rf'u = {name}^{{{sp.latex(k)}}} \quad\Longleftrightarrow\quad '
+                      rf'{name} = u^{{{sp.latex(1 / k)}}},'))
+        b.append(P(f'khi đó ${name}$ có bậc ${sp.latex(1 / k)} \\cdot {sp.latex(k)} = 1$ nên có '
+                   'thể tìm dưới dạng đa thức. Ta có'))
+        rows = [f'{disp_latex(U)} = {disp_latex(fn**k, fn, name)}']
+        rows += [f'{disp_latex(d)} = {disp_latex(sp.factor(d.subs(U, fn**k).doit()), fn, name)}'
+                 for d in sorted(self.pde.atoms(sp.Derivative), key=tm._deriv_order)]
+        b.append(EQS(rows))
+        b.append(P(f'Thay vào phương trình rồi nhân hai vế với ${disp_latex(mult, fn, name)}$, '
+                   f'ta được phương trình đa thức theo ${name}$ và các đạo hàm của nó:'))
+        b.append(MATH(pde_latex(new, fn, name) + '.'))
+        self.add('power', b)
+        self.pde, self.fn, self.fname, self.k = new, fn, name, k
+        self.order = max((tm._deriv_order(d) for d in new.atoms(sp.Derivative)), default=0)
+
+    def s_travelling(self):
+        b = [] if self.k else self._intro()
         reps, rows = {}, []
         for d in sorted(self.pde.atoms(sp.Derivative), key=tm._deriv_order):
             nx, nt = _counts(d)
             k = tm.c1**nx * tm.c2**nt
             reps[d] = k * sp.Symbol(_dname(nx + nt))
-            rows.append(f'{disp_latex(d)} = {sp.latex(k)}\\,{_dname(nx + nt)}')
-        ode = sp.expand(self.pde.xreplace(reps).xreplace({U: sp.Symbol('U')}))
+            rows.append(f'{self._dl(d)} = {sp.latex(k)}\\,{_dname(nx + nt)}')
+        ode = sp.expand(self.pde.xreplace(reps).xreplace({self.fn: sp.Symbol('U')}))
         b += [
-            P(r'Tìm nghiệm sóng chạy dạng $u(x,t) = U(\xi)$ với $\xi = c_1 x + c_2 t + \Delta$, '
+            P(rf'Tìm nghiệm sóng chạy dạng ${self.fname}(x,t) = U(\xi)$ với $\xi = c_1 x + c_2 t + \Delta$, '
               r'trong đó $c_1, c_2$ là các hằng số cần tìm và $\Delta$ là hằng số tùy ý. '
               r"Khi đó"),
             MATH(r',\qquad '.join(rows)),
@@ -301,37 +359,25 @@ class Steps:
         return ' + '.join(parts).replace('+ -', '- ')
 
     # bậc M
-    def s_balance(self):
-        Ms = sp.Symbol('M')
+    def _degs(self):
+        """(a, b, số hạng): số hạng có bậc a*M + b theo T (hoặc S)."""
         degs = []
         for term in sp.Add.make_args(sp.expand(self.pde)):
             a = b = 0
             for f in sp.Mul.make_args(term):
                 base, p = f.as_base_exp()
-                if base == U:
+                if base == self.fn:
                     a += p
-                elif isinstance(base, sp.Derivative) and base.expr == U:
+                elif isinstance(base, sp.Derivative) and base.expr == self.fn:
                     n = tm._deriv_order(base)
                     a += p
                     b += p * (2 * ((n + 1) // 2) if self.sech else n)
             if a > 0:
                 degs.append((a, b, term))
-        var = 'S' if self.sech else 'T'
+        return degs
 
-        if self.M is not None:
-            self.add('balance', [P(f'Ta tìm $U$ dưới dạng đa thức bậc $M = {self.M}$ theo ${var}$.')])
-            return self.M
-
-        if self.sech:
-            rule = (r'Giả sử $U$ là đa thức bậc $M$ theo $S$. Đạo hàm cấp $n$ làm bậc theo $S$ '
-                    r'tăng thêm $2\lceil n/2 \rceil$ (đạo hàm cấp lẻ chỉ thêm thừa số $T$), nên ')
-        else:
-            rule = (r'Giả sử $U$ là đa thức bậc $M$ theo $T$. Mỗi lần lấy đạo hàm, bậc theo $T$ '
-                    r'tăng thêm 1, nên ')
-        rule += ', '.join(f'số hạng ${disp_latex(term)}$ có bậc ${sp.latex(a * Ms + b)}$'
-                          for a, b, term in degs) + '.'
-        blocks = [P(rule)]
-
+    @staticmethod
+    def _found(degs):
         lin = sorted({(a, b) for a, b, _ in degs})
         found = {}
         for (a1, b1), (a2, b2) in itertools.combinations(lin, 2):
@@ -342,23 +388,50 @@ class Steps:
                 continue
             if a1 * M + b1 == max(a * M + b for a, b in lin):
                 found.setdefault(M, (a1, b1, a2, b2))
+        return found
+
+    def _balance_blocks(self, degs, found):
+        Ms = sp.Symbol('M')
+        if self.sech:
+            rule = (r'Giả sử $U$ là đa thức bậc $M$ theo $S$. Đạo hàm cấp $n$ làm bậc theo $S$ '
+                    r'tăng thêm $2\lceil n/2 \rceil$ (đạo hàm cấp lẻ chỉ thêm thừa số $T$), nên ')
+        else:
+            rule = (r'Giả sử $U$ là đa thức bậc $M$ theo $T$. Mỗi lần lấy đạo hàm, bậc theo $T$ '
+                    r'tăng thêm 1, nên ')
+        rule += ', '.join(f'số hạng ${self._dl(term)}$ có bậc ${sp.latex(a * Ms + b)}$'
+                          for a, b, term in degs) + '.'
+        blocks = [P(rule)]
         if not found:
-            blocks.append(P('Không có hai số hạng nào cân bằng được bậc cao nhất.'))
-            self.add('balance', blocks)
-            raise ValueError('Không cân bằng được bậc M (PDE tuyến tính, hoặc không có cặp số '
-                             'hạng cân bằng). Hãy thử nhập M thủ công.')
+            return blocks
         blocks.append(P('Để các số hạng bậc cao nhất triệt tiêu được nhau, cho hai bậc cao nhất '
                         'bằng nhau:'))
         blocks.append(EQS([rf'{sp.latex(a1 * Ms + b1)} = {sp.latex(a2 * Ms + b2)}'
                            rf' \;\Rightarrow\; M = {sp.latex(M)}'
                            for M, (a1, b1, a2, b2) in sorted(found.items())]))
+        return blocks
+
+    def s_balance(self):
+        var = 'S' if self.sech else 'T'
+        if self.M is not None:
+            self.add('balance', [P(f'Ta tìm $U$ dưới dạng đa thức bậc $M = {self.M}$ theo ${var}$.')])
+            return self.M
+
+        degs = self._degs()
+        found = self._found(degs)
+        blocks = self._balance_blocks(degs, found)
+        if not found:
+            blocks.append(P('Không có hai số hạng nào cân bằng được bậc cao nhất.'))
+            self.add('balance', blocks)
+            raise ValueError('Không cân bằng được bậc M (PDE tuyến tính, hoặc không có cặp số '
+                             'hạng cân bằng). Hãy thử nhập M thủ công.')
         ints = [m for m in sorted(found) if m.is_integer]
         if not ints:
-            blocks.append(P(f'$M = {sp.latex(sorted(found)[0])}$ không nguyên nên phải đổi biến '
-                            r'$u = v^{M}$ trước khi tìm nghiệm dạng này.'))
+            blocks.append(P(f'$M = {sp.latex(sorted(found)[0])}$ không nguyên và phép đổi biến '
+                            r'$u = v^{M}$ không đưa được phương trình về dạng đa thức, nên '
+                            'không tìm được nghiệm dạng này.'))
             self.add('balance', blocks)
-            raise ValueError(f'M không nguyên {[str(m) for m in sorted(found)]}: '
-                             'cần đổi biến u = v^M trước.')
+            raise ValueError(f'M không nguyên {[str(m) for m in sorted(found)]} và đổi biến '
+                             'u = v^M không đưa được về phương trình đa thức.')
         M = int(ints[0])
         if len(found) > 1:
             blocks.append(P(f'Lấy $M = {M}$.'))
@@ -376,7 +449,7 @@ class Steps:
 
     def s_substitute(self, U_ans, M):
         if self.sech:
-            p, q = tm.reduce_to_S(self.pde, U, U_ans)
+            p, q = tm.reduce_to_S(self.pde, self.fn, U_ans)
             self.add('substitute', [
                 P(r'Thay vào (1) và dùng $T^2 = 1 - S^2$, phương trình có dạng '
                   r'$p(S) + T\,q(S) = 0$ với'),
@@ -388,7 +461,7 @@ class Steps:
             return ([e for e in sp.Poly(p, tm.S).coeffs() if e != 0]
                     + [e for e in sp.Poly(q, tm.S).coeffs() if e != 0])
 
-        expr = tm.reduce_to_T(self.pde, U, U_ans)
+        expr = tm.reduce_to_T(self.pde, self.fn, U_ans)
         poly = sp.Poly(sp.numer(sp.together(expr)), tm.T)
         self.add('substitute', [P('Thay vào (1), ta được'), MATH(self._poly_latex(poly, 'T') + ' = 0.')])
         return [e for e in poly.coeffs() if e != 0]
@@ -415,11 +488,11 @@ class Steps:
             sols = tm.solve_system(eqs, unknowns, 'solve')
             self.out['time_solve'] = round(time.time() - t0, 2)
             return sols
-        G, gens, w = tm.groebner_basis(eqs, unknowns)
+        G, gens, w = tm.groebner_basis(eqs, unknowns, c2_first=bool(self.k))
         order = ' > '.join(sp.latex(g) for g in gens)
-        b = [P(r'Để giải hệ, ta dùng cơ sở Gröbner. Vì nghiệm cần có $c_1 \neq 0$, thêm ẩn phụ '
-               f'${sp.latex(w)}$ và phương trình $c_1 {sp.latex(w)} - 1 = 0$ (mẹo Rabinowitsch). '
-               f'Với thứ tự từ điển ${order}$, cơ sở Gröbner của hệ là')]
+        b = [P(r'Để giải hệ, ta dùng cơ sở Grobner. Vì nghiệm cần có $c_1 \neq 0$, thêm ẩn phụ '
+               f'${sp.latex(w)}$ và phương trình $c_1 {sp.latex(w)} - 1 = 0$. '
+               f'Với thứ tự từ điển ${order}$, cơ sở Grobner của hệ là')]
         exprs = list(G.exprs)
         if exprs == [1]:
             b += [MATH(r'G = \{1\}.'),
@@ -461,23 +534,61 @@ class Steps:
         drop = ('nghiệm phức và nghiệm cho $U$ là hằng số' if self.solver == 'groebner'
                 else r'các nghiệm có $c_1 = 0$, nghiệm phức và nghiệm cho $U$ là hằng số')
         b = [P(f'Giải hệ (bỏ {drop}), ta được' + (':' if len(kept) > 1 else ''))]
-        multi = len(kept) > 1
-        free = set()
-        for i, (cond, sol) in enumerate(kept, 1):
-            free |= {s for s in sol.free_symbols if s in (tm.c1, tm.c2)}
-            name = f'u_{{{i}}}' if multi else 'u'
-            if multi:
-                b.append(P(f'**Trường hợp {i}:** ${_cond_latex(cond)}$. Khi đó'))
+        # mỗi trường hợp -> (cond, nghiệm v hoặc None, [các nghiệm u])
+        # căn bậc chẵn: -v^M cũng là nghiệm khi phương trình không đổi (sai khác dấu) với u -> -u
+        p0 = sp.expand(self.pde0)
+        flip = sp.expand(self.pde0.subs(U, -U).doit())
+        odd = bool(self.k) and self.k.q % 2 == 0 and flip in (p0, -p0)
+        groups = []
+        for cond, sol in kept:
+            if not self.k:
+                groups.append((cond, None, [sol]))
+            else:
+                u1 = sol**self.k
+                groups.append((cond, sol, [u1, -u1] if odd else [u1]))
+        n_sol = sum(len(us) for *_, us in groups)
+        multi = n_sol > 1
+        free, i = set(), 0
+        for g, (cond, vsol, us) in enumerate(groups, 1):
+            if len(groups) > 1:
+                b.append(P(f'**Trường hợp {g}:** ${_cond_latex(cond)}$. Khi đó'))
             else:
                 b.append(MATH(_cond_latex(cond) + '.'))
-                b.append(P('Vậy phương trình có nghiệm'))
-            b.append(MATH(rf'{name}(x,t) = {sp.latex(sol)}.'))
-            ok = tm.verify(self.pde, U, sol, cond) if self.verify else None
-            self.out['solutions'].append({
-                'latex': sp.latex(sol), 'text': str(sol), 'verified': ok,
-                'cond': [f'{sp.latex(k)} = {sp.latex(v)}' for k, v in cond.items()],
-                'symbols': sorted(str(s) for s in sol.free_symbols if s not in (tm.x, tm.t)),
-            })
+                b.append(P('Vậy phương trình có nghiệm' + (' (trở lại biến $u$)' if vsol is not None
+                                                           else '')))
+            if vsol is not None:
+                b.append(MATH(rf'{self.fname}(x,t) = {sp.latex(vsol)},'))
+            for sol in us:
+                i += 1
+                name = f'u_{{{i}}}' if multi else 'u'
+                free |= {s for s in sol.free_symbols if s in (tm.c1, tm.c2)}
+                via = ''
+                if vsol is not None:
+                    via = ('-' if sol is not us[0] else '') + rf'{self.fname}^{{{sp.latex(self.k)}}} = '
+                b.append(MATH(rf'{name}(x,t) = {via}{sp.latex(sol)}.'))
+                if not self.verify:
+                    ok = None
+                elif vsol is None:
+                    ok = tm.verify(self.pde0, U, sol, cond)
+                elif sol is us[0]:
+                    # rút gọn trực tiếp với lũy thừa phân số rất chậm: thử v trong phương trình
+                    # theo v (tương đương phương trình ban đầu khi v != 0)
+                    ok = tm.verify(self.pde, self.fn, vsol, cond)
+                else:
+                    ok = self.out['solutions'][-1]['verified']   # -u cùng thỏa nhờ tính đối xứng
+                self.out['solutions'].append({
+                    'latex': sp.latex(sol), 'text': str(sol), 'verified': ok,
+                    'cond': [f'{sp.latex(k)} = {sp.latex(v)}' for k, v in cond.items()],
+                    'symbols': sorted(str(s) for s in sol.free_symbols if s not in (tm.x, tm.t)),
+                })
+        if self.k:
+            root = (f'\\sqrt[{self.k.q}]{{{self.fname}}}' if self.k.q > 2
+                    else f'\\sqrt{{{self.fname}}}')
+            note = (f'Ở đây ${self.fname}^{{{sp.latex(self.k)}}} = '
+                    + (f'\\left({root}\\right)^{{{self.k.p}}}$' if self.k.p != 1 else f'{root}$')
+                    + (f', cần ${self.fname} \\geq 0$' if self.k.q % 2 == 0
+                       else f' với căn bậc ${self.k.q}$ thực') + '.')
+            b.append(P(note))
         if n_dup:
             b.append(P(r'Các nghiệm còn lại của hệ chỉ đổi dấu $\xi$ nên cho lại các hàm $u$ ở trên.'))
         consts = [r'\Delta'] + [sp.latex(c) for c in (tm.c1, tm.c2) if c in free]
@@ -485,14 +596,21 @@ class Steps:
                 + (' là các hằng số tùy ý' if len(consts) > 1 else ' là hằng số tùy ý')
                 + (r' ($c_1 \neq 0$)' if tm.c1 in free else '') + '.')
         if multi:
-            b.append(P(f'Vậy phương trình có {len(kept)} nghiệm sóng chạy '
-                       + ', '.join(f'$u_{{{i}}}$' for i in range(1, len(kept) + 1))
+            b.append(P(f'Vậy phương trình có {n_sol} nghiệm sóng chạy '
+                       + ', '.join(f'$u_{{{i}}}$' for i in range(1, n_sol + 1))
                        + ' ở trên, ' + tail))
         else:
             b.append(P(tail[0].upper() + tail[1:]))
         if self.verify:
             bad = [i for i, s in enumerate(self.out['solutions'], 1) if not s['verified']]
-            if not bad:
+            if not bad and self.k:
+                b.append(P(f'Thử lại: thay ${self.fname}$ vào phương trình theo ${self.fname}$ ở trên, '
+                           f'vế trái rút gọn được về $0$; phương trình này tương đương phương trình '
+                           f'ban đầu khi ${self.fname} \\neq 0$'
+                           + (r' (và phương trình ban đầu không đổi khi thay $u$ bởi $-u$ nên '
+                              r'$-' + self.fname + '^{' + sp.latex(self.k) + '}$ cũng là nghiệm)'
+                              if odd else '') + '.'))
+            elif not bad:
                 b.append(P('Thử lại: thay ' + ('các nghiệm' if multi else 'nghiệm')
                            + ' vào phương trình ban đầu, vế trái rút gọn được về $0$.'))
             else:

@@ -10,6 +10,7 @@ function tex(el, s, display = false) {
 }
 
 async function api(path, body) {
+  if (window.pyApi) return window.pyApi(path, body);   // bản tĩnh (Firebase): Python chạy trong trình duyệt
   const opt = body === undefined ? {} : {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   };

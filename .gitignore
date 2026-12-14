@@ -2,3 +2,7 @@ __pycache__/
 *.pyc
 
 *.md
+firebase/
+output/
+visualize.py
+save_results.py

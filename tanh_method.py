@@ -69,20 +69,22 @@ def reduce_to_T(pde, u, U):
 
 
 # Giải hệ đại số
-def groebner_basis(eqs, unknowns):
+def groebner_basis(eqs, unknowns, c2_first=False):
+    """c2_first: thứ tự w > c2 > a0 > a1 > ... > c1, nhanh hơn hẳn với hệ sinh ra sau khi
+    đổi biến u = v^M (thứ tự mặc định có thể mất hàng phút)."""
     names = {str(sym) for e in eqs for sym in e.free_symbols}
     name = 'w'
     while name in names:
         name += '_'
     w = sp.Symbol(name)
     rest = [v for v in unknowns if v not in (c1, c2)]
-    gens = [w] + rest[::-1] + [c2, c1]
+    gens = [w, c2] + rest + [c1] if c2_first else [w] + rest[::-1] + [c2, c1]
     G = sp.groebner(list(eqs) + [c1 * w - 1], *gens, order='lex')
     return G, gens, w
 
 
 def solve_groebner(eqs, unknowns, G=None):
-    """Giải hệ qua cơ sở Gröbner: tính G (lex) rồi giải hệ G, tương đương hệ gốc khi c1 != 0."""
+    """Giải hệ qua cơ sở Grobner: tính G (lex) rồi giải hệ G, tương đương hệ gốc khi c1 != 0."""
     if G is None:
         G, gens, w = groebner_basis(eqs, unknowns)
     else:

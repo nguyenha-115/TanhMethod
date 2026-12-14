@@ -7,9 +7,6 @@ from scipy.integrate import solve_ivp
 
 # KdV
 def kdv_exact(x, t, c1=1.0, x0=-10.0):
-    # từ phương pháp tanh/sech: u = (12 c1^3 sech^2 xi - 4 c1^3 - c2) / (6 c1);
-    # u -> 0 ở vô cực khi c2 = -4 c1^3, khi đó u = 2 c1^2 sech^2 xi.
-    # Delta = -c1 x0: đỉnh sóng tại x0 lúc t = 0.
     c2, Delta = -4 * c1**3, -c1 * x0
     return 2 * c1**2 / np.cosh(c1 * x + c2 * t + Delta)**2
 
