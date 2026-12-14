@@ -6,7 +6,7 @@
 - Chương trình tự động thực hiện đủ các bước:
   1. Đổi biến sóng chạy `u(x,t) = U(ξ)`, `ξ = c₁x + c₂t + Δ`.
   2. Đặt `T = tanh ξ` (hoặc `S = sech ξ`), đưa PDE về phương trình đa thức.
-  3. Tự tính bậc `M` bằng phép cân bằng (balance).
+  3. Tự tính bậc `M` bằng phép cân bằng (balance). Trên giao diện web, nếu `M` không nguyên thì tự đổi biến `u = v^M` để đưa về phương trình đa thức theo `v`, giải xong mới trở lại `u`.
   4. Thay ansatz `U = Σ aᵢ Tⁱ`, cho các hệ số bằng 0 để được hệ đại số.
   5. Giải hệ bằng **cơ sở Gröbner**, loại nghiệm tầm thường và nghiệm trùng lặp.
   6. Thay nghiệm ngược vào PDE để kiểm chứng ký hiệu.
@@ -23,9 +23,8 @@
 | `examples.py` | Chạy trên các PDE kinh điển |
 | `test_more.py` | Kuramoto–Sivashinsky, Fisher tổng quát |
 | `numerical_check.py` | Kiểm chứng số |
-| `visualize.py` | Ảnh động nghiệm sóng chạy |
-| `save_results.py` | Chạy tất cả, lưu kết quả vào `output/` |
 | `web/` | Giao diện web local |
+| `baocao.pdf` | Báo cáo |
 
 ## Cách chạy
 
@@ -41,7 +40,6 @@ Chạy từng phần:
 python examples.py         # các PDE kinh điển + kiểm chứng
 python test_more.py        # thử nghiệm bổ sung
 python numerical_check.py  # kiểm chứng số
-python visualize.py        # ảnh động nghiệm sóng chạy
 ```
 
 Giao diện web local (tự mở trình duyệt tại http://127.0.0.1:8000):
@@ -50,12 +48,7 @@ Giao diện web local (tự mở trình duyệt tại http://127.0.0.1:8000):
 python web/server.py
 ```
 
-Hoặc
-```bash
-firebase deploy --only hosting
-# dùng khi sửa fontend
-# mặc định link: https://tanhmethod.web.app
-```
+Hoặc dùng bản web đã deploy, không cần cài đặt: https://tanhmethod.web.app
 
 Để dùng phương pháp tanh như thư viện, sử dụng đoạn mã sau:
 
